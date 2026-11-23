@@ -1,241 +1,220 @@
-# Find All – panel hledání na stránce
+# Find All – in-page search panel
 
-Rozšíření pro **Brave / Chrome** a **Firefox**, které najde všechny výskyty hledané fráze
-na stránce a zobrazí je v přehledném panelu podobném panelu hledání ve VS Code.
+**English** · [Čeština](README.cs.md)
 
-Rozhraní je **lokalizované česky a anglicky** – jazyk se automaticky řídí jazykem
-uživatelského rozhraní prohlížeče.
+A **Brave / Chrome** and **Firefox** extension that finds every occurrence of a phrase
+on the page and lists them in a panel modelled on the VS Code search panel.
 
-![Výsledky hledání v dolním panelu](test/shots/01-bottom-results.png)
+The interface is **localized in Czech and English** – the language follows the browser
+UI language automatically.
 
-## Co umí
+## Features
 
-- Najde **všechny výskyty** hledané fráze v textu stránky (i napříč inline elementy,
-  např. `hledaná <strong>fráze</strong>`).
-- Výsledky zobrazí jako seznam s **číslem výskytu**, **textem před** a **textem za**
-  hledanou frází a typem bloku (odstavec, položka seznamu, buňka tabulky…).
-- **Kliknutí na výsledek** na stránce odscrolluje na dané místo – i v případě, že je
-  výskyt hluboko dole nebo uvnitř posouvacího boxu.
-- **Najetí myší na výsledek** zvýrazní frázi přímo na stránce a rámečkem ukáže celý
-  okolní blok (odstavec, buňku, položku seznamu…), takže se ve „zdi textu“ neztratí.
-- Volitelně může najetí myší na výsledek **odscrollovat na výskyt**, pokud není vidět.
-  Zpoždění tohoto odscrollování lze nastavit v milisekundách (0 = okamžitě).
-- Volitelná **mapa dokumentu** (minimap) v panelu: schematická miniatura celé stránky
-  se značkami všech výskytů a výrazným modrým rámečkem právě viditelné části.
-  Kliknutím na mapu se posunete, kliknutím na značku přejdete na výskyt a tažením
-  rámečku (nebo kamkoli po mapě) plynule posouváte stránku.
-- Volitelné **vycentrování obsahu** pro široké monitory (ve výchozím stavu zapnuté):
-  horní/dolní panel omezí šířku na max. 1100 px, obsah vycentruje a přestane se
-  roztahovat do stran.
-- Všechny výskyty jsou na stránce **zvýrazněné žlutě**, aktuální oranžově.
-- Pohyb mezi výsledky: **Enter / Shift+Enter**, **F3 / Shift+F3**, šipky nahoru/dolů.
-- Volitelně **převezme Ctrl+F** (dá se vypnout v nastavení).
-- Panel lze umístit **dole, nahoře, vpravo nebo vlevo**, velikost měnit tažením za okraj
-  nebo v nastavení.
-- V horním/dolním panelu je celé záhlaví na **jednom řádku** (přepínače hledání, pole,
-  navigace, nastavení, zavření); v postranním panelu zůstává dvouřádkové.
-- Přepínače přímo v panelu: rozlišovat velikost písmen, celá slova, regulární výraz,
-  zobrazovat kontext, zvýraznit všechny výskyty.
-- Tmavý / světlý motiv nebo motiv podle systému.
-- Při otevření panelu se předvyplní právě označený text na stránce.
+- Finds **every occurrence** of the phrase in the page text, including phrases split
+  across inline elements (e.g. `searched <strong>phrase</strong>`).
+- Lists the results with the **match number**, the **text before** and **after** it and
+  the type of block it belongs to (paragraph, list item, table cell…).
+- **Clicking a result** scrolls the page to it – even when the match sits deep down or
+  inside a scrollable box.
+- **Hovering a result** highlights the phrase on the page and outlines the whole
+  surrounding block (paragraph, cell, list item…), so it is not lost in a wall of text.
+- Optionally, hovering a result can **scroll to the match** when it is not visible.
+  The delay is configurable in milliseconds (0 = instantly).
+- Optional **document map** (minimap) in the panel: a schematic thumbnail of the whole
+  page with markers for every match and a prominent blue frame around the visible part.
+  Click the map to jump, click a marker to go to that match, drag the frame (or anywhere
+  on the map) to scroll the page smoothly.
+- Optional **centered panel content** for wide monitors (enabled by default): the
+  top/bottom panel limits its width to 1100 px and centers the toolbar and the results.
+- All matches are highlighted **yellow** on the page, the current one **orange**.
+- Moving between results: **Enter / Shift+Enter**, **F3 / Shift+F3**, arrow keys.
+- Optionally **takes over Ctrl+F** (can be disabled in the settings).
+- The panel can be docked **bottom, top, right or left**; resize it by dragging its edge
+  or in the settings.
+- In the top/bottom panel the whole header sits on **one row** (search toggles, field,
+  navigation, settings, close); the side panel keeps two rows.
+- Toggles right in the panel: match case, whole words, regular expression, show context,
+  highlight all matches.
+- Light / dark theme, or theme following the system.
+- The panel is pre-filled with the text currently selected on the page.
 
-## Instalace
+## Installation
 
-Nejprve si složku `dist/` sestavte (ta se do repozitáře necommituje):
+First build the `dist/` folder (it is not committed to the repository):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-### Brave (a Chrome/Edge)
+### Brave (and Chrome/Edge)
 
-1. Otevřete `brave://extensions` (v Chrome `chrome://extensions`).
-2. Zapněte **Vývojářský režim**.
-3. Klikněte na **Načíst rozbalené** a vyberte složku `dist/brave`.
-4. Rozšíření se objeví na liště; kliknutím na ikonu otevřete/zavřete panel.
+1. Open `brave://extensions` (or `chrome://extensions` in Chrome).
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and pick the `dist/brave` folder.
+4. The extension appears in the toolbar; click its icon to open or close the panel.
 
-Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.0.zip`
-(rozbalte jej a načtěte jako rozbalené rozšíření).
+Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.0.zip`
+(unpack it and load it as an unpacked extension).
 
 ### Firefox
 
-1. Otevřete `about:debugging#/runtime/this-firefox`.
-2. Klikněte na **Načíst dočasný doplněk…** (Load Temporary Add-on).
-3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.0.xpi`.
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…**.
+3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.0.xpi`.
 
-> Firefox Release nedovoluje trvalou instalaci nepodepsaných doplňků. Dočasný doplněk
-> vydrží do restartu prohlížeče. Pro trvalou instalaci je potřeba doplněk podepsat
-> (např. přes [AMO](https://addons.mozilla.org/developers/) a `web-ext sign`), nebo
-> použít Firefox Developer Edition / Nightly s vypnutou kontrolou podpisů.
+> Firefox Release does not allow permanent installation of unsigned add-ons. A temporary
+> add-on lasts until the browser restarts. For a permanent install the add-on has to be
+> signed (e.g. through [AMO](https://addons.mozilla.org/developers/) and `web-ext sign`),
+> or you need Firefox Developer Edition / Nightly with signature checks disabled.
 
-Manifest pro Firefox obsahuje `browser_specific_settings.gecko.data_collection_permissions`
-s hodnotou `required: ["none"]` – rozšíření neshromažďuje ani neodesílá žádná data.
-Tento údaj vyžaduje AMO u nově podávaných rozšíření.
+The Firefox manifest declares
+`browser_specific_settings.gecko.data_collection_permissions` with `required: ["none"]` –
+the extension neither collects nor sends any data. AMO requires this for new submissions.
 
-## Ovládání
+## Usage
 
-| Zkratka | Akce |
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl` + `F` | Otevřít panel hledání (lze vypnout v nastavení) |
-| `Ctrl` + `Shift` + `F` | Otevřít / zavřít panel |
-| `Enter` | Další výskyt |
-| `Shift` + `Enter` | Předchozí výskyt |
-| `F3` / `Shift` + `F3` | Další / předchozí výskyt |
-| `Esc` | Zavřít panel |
+| `Ctrl` + `F` | Open the search panel (can be disabled in the settings) |
+| `Ctrl` + `Shift` + `F` | Open / close the panel |
+| `Enter` | Next match |
+| `Shift` + `Enter` | Previous match |
+| `F3` / `Shift` + `F3` | Next / previous match |
+| `Esc` | Close the panel |
 
-V panelu dále fungují tlačítka:
+The panel also has these buttons:
 
-- `Aa` – rozlišovat velikost písmen
-- `slova` – pouze celá slova
-- `.*` – regulární výraz
-- `kontext` – zobrazovat text před a za výskytem
-- `vše` – zvýraznit všechny výskyty na stránce
-- ikona sliderů – nastavení
-- ikona šipky v kroužku – znovu prohledat stránku (užitečné u dynamických stránek)
+- `Aa` – match case
+- `words` – whole words only
+- `.*` – regular expression
+- `context` – show the text before and after the match
+- `all` – highlight all matches on the page
+- sliders icon – settings
+- arrow-in-circle icon – search the page again (useful on dynamic pages)
 
-## Nastavení
+## Settings
 
-Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
+The settings open from the icon in the panel or from the extension menu.
 
-- **Umístění panelu** – dole / nahoře / vpravo / vlevo.
-- **Výška / šířka panelu** – výchozí velikost; tažením za okraj ji lze změnit i přímo.
-- **Vycentrovat obsah panelu** – ve výchozím stavu zapnuto. Na širokých monitorech
-  omezí šířku horního/dolního panelu na max. 1100 px a vycentruje toolbar i výsledky.
-  Postranní panel se nemění.
-- **Délka kontextu** – kolik znaků před a za výskytem se zobrazí.
-- **Zobrazovat kontext**, **Zvýraznit všechny výskyty**.
-- **Převzít Ctrl+F** – vypněte, pokud chcete používat nativní hledání prohlížeče
-  (panel pak otevřete přes `Ctrl+Shift+F` nebo ikonu).
-- **Předvyplnit označený text**.
-- **Odscrollovat na výskyt při najetí myší** – pokud výsledek není na stránce vidět,
-  najetí myší na něj odscrolluje. Výchozí stav je vypnuto.
-- **Zpoždění odscrollování při najetí myší** – v milisekundách; `0` znamená okamžitě,
-  vyšší hodnota brání skákání při rychlém přejíždění seznamem.
-- **Zobrazit mapu dokumentu** – zapne svislou miniaturu celé stránky se značkami výskytů.
-- **Maximální počet výskytů** – ochrana proti extrémně dlouhým stránkám.
-- **Motiv** – podle systému / světlý / tmavý.
+- **Panel position** – bottom / top / right / left.
+- **Panel height / width** – default size; you can also change it by dragging the edge.
+- **Center panel content** – enabled by default. On wide monitors it limits the width of
+  the top/bottom panel to 1100 px and centers the toolbar and the results. The side panel
+  is unaffected.
+- **Context length** – how many characters before and after the match are shown.
+- **Show context**, **Highlight all matches**.
+- **Take over Ctrl+F** – disable it if you want the native browser search (then open the
+  panel with `Ctrl+Shift+F` or the toolbar icon).
+- **Pre-fill selected text**.
+- **Scroll to the match on hover** – when a result is not visible, hovering it scrolls
+  there. Off by default.
+- **Hover scroll delay** – in milliseconds; `0` means instantly, a higher value prevents
+  jumping while moving quickly through the list.
+- **Show document map** – turns on the vertical thumbnail with match markers.
+- **Maximum number of matches** – protection against extremely long pages.
+- **Theme** – system / light / dark.
 
-![Stránka nastavení](test/shots/07-options.png)
+## How it works
 
-## Ukázky
+1. When searching, the page DOM is walked and an index is built from the visible text
+   nodes, grouped by block (paragraph, list item, table cell…). That is why a phrase split
+   across several elements is still found.
+2. The query is matched as a regular expression (optionally case-insensitive, whole words
+   only or a user-supplied regex).
+3. Page highlighting uses the **CSS Custom Highlight API** (`::highlight`), so the page DOM
+   is never modified and the page cannot break.
+4. The panel lives in a **shadow DOM**, so page styles do not affect it.
+5. When the panel opens at the bottom/top, an invisible spacer is inserted into the
+   document so that even the last match can be scrolled above the panel instead of
+   staying hidden underneath it.
+6. The document map is schematic: the thumbnail is drawn from the text blocks of the page,
+   match markers and the visible-part frame are drawn on top. Clicking the map or a marker
+   scrolls the page accordingly.
 
-Připravené **anglické screenshoty 1280 × 800** pro Chrome Web Store a Firefox AMO
-jsou ve složce `store-assets/` (včetně doporučeného pořadí a popisků).
+## Limitations
 
-| Pravý panel | Tmavý motiv |
-| --- | --- |
-| ![Pravý panel](test/shots/04-right-dock.png) | ![Tmavý motiv](test/shots/05-dark.png) |
+- Only the **main frame** is searched; text inside `iframe`s is skipped.
+- Text in **closed shadow DOM** and in `canvas`/the PDF viewer is not searched.
+- Text in hidden elements, form fields (`input`, `textarea`), scripts and similar is
+  skipped – just like the native search.
+- A phrase spanning two separate blocks (e.g. two paragraphs) is not found; inside one
+  block (even across inline elements) it is.
+- The side panel **overlays** the page (like a sidebar). If that bothers you, use the
+  bottom panel or make the panel smaller / close it.
+- The document map is a **schematic thumbnail** built from text blocks, not a real
+  screenshot. It does not show images or the exact graphic layout.
+- In older Firefox versions without the CSS Custom Highlight API (before 140) hover and
+  click highlighting works through overlay boxes, but the persistent yellow highlight of
+  all matches is not shown.
+- On pages that handle `Ctrl+F` themselves (e.g. Google Docs) it may be better to turn
+  the `Ctrl+F` takeover off in the settings.
 
-| Zvýraznění při najetí myší (Firefox) | Odscrollování na poslední výskyt (Firefox) |
-| --- | --- |
-| ![Hover ve Firefoxu](test/shots/firefox-02-hover.png) | ![Scroll ve Firefoxu](test/shots/firefox-03-scrolled.png) |
-
-![Mapa dokumentu s vyznačenými výskyty](test/shots/08-minimap.png)
-
-![Detail mapy dokumentu se zvýrazněnou viditelnou částí](test/shots/minimap-crop.png)
-
-![Vycentrované rozložení na širokém monitoru](test/shots/09-centered-wide.png)
-
-## Jak to funguje
-
-1. Při hledání se projde DOM stránky a z viditelných textových uzlů se sestaví index
-   po blocích (odstavec, položka seznamu, buňka tabulky…). Díky tomu funguje hledání
-   i pro frázi rozdělenou mezi více elementů.
-2. Hledaný výraz se hledá jako regulární výraz (s volitelnou case-insensitive variantou,
-   celými slovy nebo uživatelským regexem).
-3. Zvýraznění na stránce používá **CSS Custom Highlight API** (`::highlight`), takže
-   se nijak nemění DOM stránky a stránka se nerozbije.
-4. Panel je izolovaný ve **shadow DOM**, takže jej neovlivňují styly stránky.
-5. Při otevření panelu dole/nahoře se do dokumentu vloží neviditelný spacer, aby se
-   i poslední výskyt na stránce dal odscrollovat nad panel (jinak by zůstal pod ním).
-6. Mapa dokumentu je schematická: z textových bloků se vykreslí miniatura rozložení
-   stránky, do ní se zakreslí značky výskytů a rámeček viditelné části. Kliknutí na
-   mapu nebo na značku odpovídajícím způsobem posune stránku.
-
-## Omezení
-
-- Hledá se pouze v **hlavním rámci** stránky; text v `iframe` se neprohledává.
-- Neprohledává se text v **uzavřeném shadow DOM** a v `canvas`/PDF prohlížeči.
-- Vynechává se text ve skrytých prvcích, formulářových polích (`input`, `textarea`),
-  skriptech a podobně – stejně jako nativní hledání.
-- Fráze, která by přesahovala mezi dva samostatné bloky (např. mezi dva odstavce),
-  se nenajde; uvnitř jednoho bloku (i přes inline elementy) ano.
-- Postranní panel obsah stránky **překrývá** (jako postranní lišta). Pokud vadí,
-  použijte dolní panel nebo panel zmenšete/zavřete.
-- Mapa dokumentu je **schematická miniatura** složená z textových bloků, ne skutečný
-  screenshot stránky. Nezobrazuje obrázky ani přesné rozložení grafiky.
-- Ve starších Firefoxech bez CSS Custom Highlight API (před verzí 140) funguje
-  zvýraznění při najetí a kliknutí přes překryvné rámečky, ale trvalé žluté
-  zvýraznění všech výskytů se nezobrazí.
-- Na stránkách, které samy obsluhují `Ctrl+F` (např. Google Docs), může být vhodné
-  převzetí `Ctrl+F` vypnout v nastavení.
-
-## Struktura projektu
+## Project structure
 
 ```
-src/                 zdrojové soubory rozšíření
-  content.js         panel, index textu, hledání, zvýrazňování
-  page.css           styly pro ::highlight na stránce
-  background.js      toolbar, klávesová zkratka, otevření nastavení
-  options.html/css/js nastavení
-  icons/             ikony
-  _locales/cs/       české texty (messages.json)
-  _locales/en/       anglické texty (messages.json)
+src/                 extension sources
+  content.js         panel, text index, search, highlighting
+  page.css           styles for ::highlight on the page
+  background.js      toolbar, keyboard shortcut, opening the settings
+  options.html/css/js settings page
+  icons/             icons
+  _locales/cs/       Czech strings (messages.json)
+  _locales/en/       English strings (messages.json)
 manifests/
-  chrome.json        manifest pro Brave/Chrome (MV3, service worker)
-  firefox.json       manifest pro Firefox (MV3, background scripts)
-dist/                výstup buildu (brave/, firefox/, ZIPy, XPI)
-test/                ukázková stránka a automatické testy
-build.ps1            sestaví dist/ a ZIPy
+  chrome.json        Brave/Chrome manifest (MV3, service worker)
+  firefox.json       Firefox manifest (MV3, background scripts)
+dist/                build output (brave/, firefox/, ZIPs, XPI)
+test/                demo pages and automated tests
+build.ps1            builds dist/ and the ZIPs
 ```
 
-## Vývoj a build
+## Development and build
 
 ```powershell
-# sestavení dist\brave, dist\firefox a ZIPů
+# build dist\brave, dist\firefox and the ZIPs
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Zdroje se needitují v `dist/`; po změně v `src/` nebo `manifests/` je potřeba spustit
-build (nebo v prohlížeči znovu načíst rozšíření).
+Never edit files in `dist/`; after changing `src/` or `manifests/` run the build (or
+reload the extension in the browser).
 
-### Automatické testy
+### Automated tests
 
-Testy používají ukázkovou stránku `test/demo.html` a prohlížeče spouštějí na pozadí.
+The tests use the demo page `test/demo.html` and start the browsers in the background.
 
 ```powershell
-# lokální HTTP server (v jednom okně)
+# local HTTP server (in one window)
 python -m http.server 8765 --bind 127.0.0.1 --directory test
 
-# Brave/Chrome kompatibilní test v Microsoft Edge (Chromium) přes CDP
+# Brave/Chrome compatible test in Microsoft Edge (Chromium) over CDP
 node test/test-edge.mjs
 
-# Firefox test přes Marionette (vyžaduje nainstalovaný Firefox)
+# Firefox test over Marionette (requires Firefox installed)
 node test/test-firefox.mjs
 
-# statická kontrola překladů (parita klíčů cs/en, použité klíče)
+# static check of the translations (cs/en key parity, used keys)
 node test/test-i18n.mjs
 
-# běhový test lokalizace v Edge pro cs-CZ i en-US
+# runtime localization test in Edge for cs-CZ and en-US
 node test/test-i18n-browser.mjs
 ```
 
-Testy ověřují otevření panelu, počet výskytů, kontext, zvýraznění, hover, kliknutí
-a odscrollování, mapu dokumentu, tažení v mapě, zpoždění hover-scrollu, centrované
-rozložení, přepínání nastavení, tmavý motiv, otevření stránky nastavení a lokalizaci
-do češtiny i angličtiny. Vyžadují Node.js 22+ (kvůli globálnímu `WebSocket`).
+The tests cover opening the panel, match count, context, highlighting, hover, click and
+scrolling, the document map, dragging in the map, the hover-scroll delay, the centered
+layout, switching settings, the dark theme, opening the options page and localization into
+Czech and English. They require Node.js 22+ (for the global `WebSocket`).
 
-## Oprávnění
+## Permissions
 
-Rozšíření používá:
+The extension uses:
 
-- `storage` – uložení nastavení,
-- přístup ke všem stránkám (`<all_urls>`) – aby mohl panel běžet na libovolné stránce
-  a mohl přeskočit `Ctrl+F`.
+- `storage` – to save the settings,
+- access to all pages (`<all_urls>`) – so the panel can run on any page and can take over
+  `Ctrl+F`.
 
-Data se nikam neposílají; vše běží lokálně v prohlížeči.
+No data is sent anywhere; everything runs locally in the browser.
 
-## Licence
+## License
 
-[Mozilla Public License 2.0](LICENSE) – zdrojové kódy lze volně používat, upravovat
-i šířit, včetně komerčního použití; upravené soubory musí zůstat pod MPL 2.0.
+[Mozilla Public License 2.0](LICENSE) – the source code may be used, modified and
+distributed freely, including commercially; modified files must stay under MPL 2.0.
