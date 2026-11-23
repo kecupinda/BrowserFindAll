@@ -1,0 +1,24 @@
+/*
+ * Styles for the CSS Custom Highlight API.
+ * Injected as a regular content script stylesheet so the highlights work
+ * on the page itself (not inside the panel's shadow DOM).
+ */
+
+::highlight(findall-all) {
+  background-color: rgba(255, 208, 0, 0.38);
+  text-decoration: underline;
+  text-decoration-color: rgba(190, 145, 0, 0.55);
+  text-decoration-thickness: 1px;
+}
+
+::highlight(findall-active) {
+  background-color: #ff9632;
+  color: #1b1b1b;
+  text-decoration: none;
+}
+
+::highlight(findall-hover) {
+  background-color: #7db4ff;
+  color: #0b1a2b;
+  text-decoration: none;
+}

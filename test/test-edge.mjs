@@ -1,0 +1,859 @@
+import { spawn } from 'node:child_process';
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
+
+const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const PORT = 9226;
+const EXT = path.resolve('dist/brave');
+const PROFILE = path.join(process.env.TEMP || '.', 'findall-edge-test-profile');
+const URL = 'http://127.0.0.1:8765/demo.html';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let failures = 0;
+function check(name, condition, detail) {
+  if (condition) {
+    console.log('PASS  ' + name);
+  } else {
+    failures++;
+    console.log('FAIL  ' + name + (detail !== undefined ? '  -> ' + JSON.stringify(detail) : ''));
+  }
+}
+
+class Cdp {
+  constructor(url) {
+    this.url = url;
+    this.seq = 0;
+    this.pending = new Map();
+    this.events = [];
+  }
+  async open() {
+    this.ws = new WebSocket(this.url);
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve, { once: true });
+      this.ws.addEventListener('error', reject, { once: true });
+    });
+    this.ws.addEventListener('message', (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.id) {
+        const pending = this.pending.get(msg.id);
+        if (!pending) return;
+        this.pending.delete(msg.id);
+        if (msg.error) pending.reject(new Error(msg.error.message));
+        else pending.resolve(msg.result);
+      } else {
+        this.events.push(msg);
+      }
+    });
+  }
+  send(method, params = {}) {
+    const id = ++this.seq;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  close() {
+    try { this.ws.close(); } catch {}
+  }
+}
+
+async function waitForEndpoint() {
+  for (let i = 0; i < 150; i++) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${PORT}/json/version`);
+      if (response.ok) return await response.json();
+    } catch {}
+    await sleep(150);
+  }
+  throw new Error('DevTools endpoint did not start');
+}
+
+function launch() {
+  return spawn(EDGE, [
+    '--headless=new',
+    '--disable-gpu',
+    '--lang=cs-CZ',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--disable-component-update',
+    '--remote-debugging-port=' + PORT,
+    '--user-data-dir=' + PROFILE,
+    '--disable-extensions-except=' + EXT,
+    '--load-extension=' + EXT,
+    '--window-size=1280,900',
+    URL
+  ], { stdio: 'ignore' });
+}
+
+async function main() {
+  await rm(PROFILE, { recursive: true, force: true });
+  const child = launch();
+  let cdp;
+  let optionsCdp;
+  try {
+    await waitForEndpoint();
+    const targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const page = targets.find((t) => t.type === 'page' && t.url.includes('demo.html'));
+    if (!page) throw new Error('Demo page target not found');
+
+    cdp = new Cdp(page.webSocketDebuggerUrl);
+    await cdp.open();
+    await cdp.send('Runtime.enable');
+    await cdp.send('Log.enable');
+    await cdp.send('Page.enable');
+    await sleep(900);
+
+    let extensionContextId = null;
+    let extensionId = null;
+    for (const event of cdp.events) {
+      if (event.method !== 'Runtime.executionContextCreated') continue;
+      const context = event.params.context;
+      if (context.origin && context.origin.startsWith('chrome-extension://')) {
+        extensionContextId = context.id;
+        extensionId = context.origin.split('://')[1];
+      }
+    }
+    check('content script execution context found', !!extensionContextId, extensionId);
+
+    async function extEval(expression, awaitPromise = false) {
+      const result = await cdp.send('Runtime.evaluate', {
+        expression,
+        contextId: extensionContextId,
+        returnByValue: true,
+        awaitPromise,
+        userGesture: true
+      });
+      if (result.exceptionDetails) {
+        throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      }
+      return result.result.value;
+    }
+
+    async function pageEval(expression) {
+      const result = await cdp.send('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+        userGesture: true
+      });
+      if (result.exceptionDetails) {
+        throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      }
+      return result.result.value;
+    }
+
+    async function key(key, code, modifiers = 2) {
+      const vk = key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0;
+      await cdp.send('Input.dispatchKeyEvent', {
+        type: 'keyDown', modifiers, key, code,
+        windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
+      });
+      await cdp.send('Input.dispatchKeyEvent', {
+        type: 'keyUp', modifiers, key, code,
+        windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
+      });
+    }
+
+    async function setQuery(text) {
+      await pageEval(`(() => {
+        const root = document.getElementById('findall-panel-host').shadowRoot;
+        const input = root.getElementById('query');
+        input.value = ${JSON.stringify(text)};
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+    }
+
+    async function getState() {
+      return pageEval(`(() => {
+        const host = document.getElementById('findall-panel-host');
+        const root = host && host.shadowRoot;
+        const results = root && root.getElementById('results');
+        const rows = root ? [...root.querySelectorAll('.row')] : [];
+        const rect = host ? host.getBoundingClientRect() : null;
+        return {
+          host: !!host,
+          display: host ? host.style.display : null,
+          panelPosition: root && root.getElementById('panel')?.dataset.position,
+          rect: rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom } : null,
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          count: root && root.getElementById('count')?.textContent,
+          countTitle: root && root.getElementById('count')?.title,
+          emptyHidden: root && root.getElementById('empty')?.hidden,
+          emptyTitle: root && root.getElementById('empty-title')?.textContent,
+          rowCount: rows.length,
+          rowTexts: rows.slice(0, 3).map((row) => row.textContent.trim()),
+          preCount: root ? root.querySelectorAll('.row .pre').length : 0,
+          postCount: root ? root.querySelectorAll('.row .post').length : 0,
+          minimap: (() => {
+            const rail = root && root.getElementById('minimap');
+            const canvas = root && root.getElementById('minimap-canvas');
+            const view = root && root.getElementById('minimap-view');
+            return rail ? {
+              hidden: rail.hidden,
+              markers: rail.dataset.markers || '',
+              active: rail.dataset.active || '',
+              canvasWidth: canvas ? canvas.width : 0,
+              canvasHeight: canvas ? canvas.height : 0,
+              viewTop: view ? (parseFloat(view.style.top) || 0) : 0,
+              viewHeight: view ? (parseFloat(view.style.height) || 0) : 0
+            } : null;
+          })(),
+          scrollY: window.scrollY,
+          scrollHeight: document.documentElement.scrollHeight
+        };
+      })()`);
+    }
+
+    async function waitUntil(fn, timeout = 6000) {
+      const start = Date.now();
+      let value;
+      while (Date.now() - start < timeout) {
+        value = await fn();
+        if (value) return value;
+        await sleep(120);
+      }
+      return value;
+    }
+
+    async function highlightSizes() {
+      return extEval(`(() => {
+        const sizes = {};
+        for (const name of ['findall-all', 'findall-active', 'findall-hover']) {
+          const hl = CSS.highlights.get(name);
+          sizes[name] = hl ? hl.size : 0;
+        }
+        return sizes;
+      })()`);
+    }
+
+    // --- open panel with Ctrl+F -------------------------------------
+    await key('f', 'KeyF', 2);
+    await waitUntil(async () => {
+      const state = await getState();
+      return state.host && state.display === 'block' ? state : null;
+    });
+    let state = await getState();
+    check('Ctrl+F opened panel', state.host && state.display === 'block', state.display);
+    check('panel docked at bottom', state.panelPosition === 'bottom' &&
+      state.rect.bottom <= state.innerHeight + 1 &&
+      state.rect.bottom > state.innerHeight - 20 &&
+      state.rect.width > state.innerWidth - 30, state.rect);
+    check('default panel height ~300px', Math.abs(state.rect.height - 300) <= 2, state.rect.height);
+
+    // --- landscape header is one row with the requested order ----------
+    const header = await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, cy: (r.top + r.bottom) / 2 };
+      };
+      const toolbar = root.querySelector('.toolbar');
+      const field = root.querySelector('.field');
+      const toggles = [...root.querySelectorAll('.tg')].map(box);
+      return {
+        toolbarHeight: toolbar.getBoundingClientRect().height,
+        field: box(field),
+        toggles,
+        firstToggle: toggles.length ? Math.min(...toggles.map((t) => t.left)) : null,
+        lastToggleRight: toggles.length ? Math.max(...toggles.map((t) => t.right)) : null,
+        prev: box(root.getElementById('prev')),
+        next: box(root.getElementById('next')),
+        refresh: box(root.getElementById('refresh')),
+        settings: box(root.getElementById('settings')),
+        close: box(root.getElementById('close'))
+      };
+    })()`);
+    const headerCenters = [header.field, header.prev, header.next, header.refresh, header.settings, header.close]
+      .map((item) => item.cy);
+    const centerSpread = Math.max(...headerCenters) - Math.min(...headerCenters);
+    check('landscape header fits on one row', header.toolbarHeight < 60 && centerSpread < 6, {
+      toolbarHeight: header.toolbarHeight, centerSpread
+    });
+    check('landscape header order: toggles, field, prev, next, refresh, settings, close',
+      header.firstToggle < header.field.left &&
+      header.lastToggleRight <= header.field.left &&
+      header.field.right <= header.prev.left + 1 &&
+      header.prev.right <= header.next.left &&
+      header.next.right <= header.refresh.left &&
+      header.refresh.right <= header.settings.left &&
+      header.settings.right <= header.close.left,
+      {
+        firstToggle: header.firstToggle,
+        lastToggleRight: header.lastToggleRight,
+        field: header.field,
+        prev: header.prev,
+        next: header.next,
+        refresh: header.refresh,
+        settings: header.settings,
+        close: header.close
+      });
+
+    // --- optional centered layout ---------------------------------------
+    const centeringGeometry = () => pageEval(`(() => {
+      const host = document.getElementById('findall-panel-host');
+      const root = host.shadowRoot;
+      const panel = root.getElementById('panel');
+      const results = root.getElementById('results').getBoundingClientRect();
+      const firstToggle = root.querySelector('.tg').getBoundingClientRect();
+      const close = root.getElementById('close').getBoundingClientRect();
+      const hostRect = host.getBoundingClientRect();
+      return {
+        centered: panel.classList.contains('centered'),
+        results: { left: results.left, right: results.right, width: results.width },
+        firstToggleLeft: firstToggle.left,
+        closeRight: close.right,
+        host: { left: hostRect.left, right: hostRect.right, width: hostRect.width }
+      };
+    })()`);
+
+    await extEval(`chrome.storage.sync.set({ centerContent: true })`, true);
+    await waitUntil(async () => {
+      const geometry = await centeringGeometry();
+      return geometry.centered && Math.abs(geometry.results.width - 1100) < 3 ? geometry : null;
+    }, 8000);
+    const centered = await centeringGeometry();
+    check('centered layout constrains the results to 1100 px', centered.centered &&
+      Math.abs(centered.results.width - 1100) < 3, centered);
+    check('centered layout centers both toolbar and results',
+      Math.abs(centered.firstToggleLeft - centered.results.left) < 3 &&
+      Math.abs(centered.closeRight - centered.results.right) < 3 &&
+      Math.abs(centered.results.left - (centered.host.right - centered.results.right)) < 3,
+      centered);
+
+    await extEval(`chrome.storage.sync.set({ centerContent: false })`, true);
+    await waitUntil(async () => {
+      const geometry = await centeringGeometry();
+      return !geometry.centered ? geometry : null;
+    }, 8000);
+    const uncentered = await centeringGeometry();
+    check('centered layout can be turned off',
+      !uncentered.centered && uncentered.results.width > 1100, uncentered);
+
+    // --- real typing and keyboard isolation ---------------------------
+    await pageEval(`(() => {
+      window.__pageKeys = 0;
+      window.addEventListener('keydown', () => { window.__pageKeys++; });
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.getElementById('query').focus();
+    })()`);
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyDown', key: 'j', code: 'KeyJ',
+      windowsVirtualKeyCode: 74, nativeVirtualKeyCode: 74,
+      text: 'j', unmodifiedText: 'j'
+    });
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyUp', key: 'j', code: 'KeyJ',
+      windowsVirtualKeyCode: 74, nativeVirtualKeyCode: 74
+    });
+    await sleep(500);
+    const typing = await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return { value: root.getElementById('query').value, pageKeys: window.__pageKeys };
+    })()`);
+    check('real typing reaches the search field', typing.value.includes('j'), typing.value);
+    check('typing does not leak to page keyboard handlers', typing.pageKeys === 0, typing.pageKeys);
+
+    // --- search -------------------------------------------------------
+    await setQuery('hledaná fráze');
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '16' ? s : null;
+    });
+    state = await getState();
+    check('search found 16 occurrences', state.count === '16', { count: state.count, title: state.countTitle });
+    check('results rendered', state.rowCount > 0, state.rowCount);
+    check('context before/after rendered', state.preCount > 0 && state.postCount > 0,
+      { pre: state.preCount, post: state.postCount });
+    check('snippet contains match', (state.rowTexts[0] || '').includes('hledaná fráze'), state.rowTexts[0]);
+
+    let sizes = await highlightSizes();
+    check('all occurrences highlighted', sizes['findall-all'] === 16, sizes);
+
+    // --- Enter jumps to first match -----------------------------------
+    await key('Enter', 'Enter', 0);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '1/16' ? s : null;
+    });
+    state = await getState();
+    sizes = await highlightSizes();
+    check('Enter activates a match', /^1\/16$/.test(state.count || ''), state.count);
+    check('active highlight present', sizes['findall-active'] === 1, sizes);
+
+    // --- hover highlights phrase on page ------------------------------
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const row = root.querySelector('.row');
+      row.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    })()`);
+    await sleep(250);
+    sizes = await highlightSizes();
+    const overlay = await pageEval(`(() => {
+      const host = document.getElementById('findall-overlay-host');
+      const root = host && host.shadowRoot;
+      return root ? {
+        boxes: root.querySelectorAll('.box.hover').length,
+        rings: root.querySelectorAll('.ring.hover').length
+      } : null;
+    })()`);
+    check('hover highlights phrase on page', sizes['findall-hover'] === 1, sizes);
+    check('hover draws boxes and block ring', overlay && overlay.boxes > 0 && overlay.rings > 0, overlay);
+
+    // --- click last result scrolls page -------------------------------
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const list = root.getElementById('results');
+      list.scrollTop = list.scrollHeight;
+      list.dispatchEvent(new Event('scroll'));
+    })()`);
+    await waitUntil(() => pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return !!root.querySelector('.row[data-i="15"]');
+    })()`));
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const row = root.querySelector('.row[data-i="15"]');
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.scrollY > 500 && s.count === '16/16' ? s : null;
+    });
+    state = await getState();
+    sizes = await highlightSizes();
+    check('clicking a result scrolls the page down', state.scrollY > 500, {
+      scrollY: state.scrollY, scrollHeight: state.scrollHeight, count: state.count
+    });
+    check('clicked result becomes active', /\/16$/.test(state.count || ''), state.count);
+    check('active highlight still present', sizes['findall-active'] === 1, sizes);
+
+    await sleep(900);
+    const activeRect = await extEval(`(() => {
+      const highlight = CSS.highlights.get('findall-active');
+      const range = highlight ? [...highlight][0] : null;
+      if (!range) return null;
+      const rect = range.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+    })()`);
+    const panelRect = (await getState()).rect;
+    check('active match is scrolled into the area above the panel',
+      activeRect && activeRect.top >= 0 && activeRect.bottom <= panelRect.top + 2,
+      { activeRect, panelTop: panelRect.top });
+
+    // --- optional scroll on hover --------------------------------------
+    await extEval(`chrome.storage.sync.set({ scrollOnHover: true, hoverScrollDelay: 0 })`, true);
+    await sleep(1500);
+    const beforeHoverScroll = (await getState()).scrollY;
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const list = root.getElementById('results');
+      list.scrollTop = 0;
+      list.dispatchEvent(new Event('scroll'));
+    })()`);
+    await waitUntil(() => pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return !!root.querySelector('.row[data-i="0"]');
+    })()`));
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const list = root.getElementById('results');
+      list.dispatchEvent(new PointerEvent('pointerleave'));
+      root.querySelector('.row[data-i="0"]').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    })()`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.scrollY < beforeHoverScroll - 200 ? s : null;
+    }, 6000);
+    await sleep(900);
+    state = await getState();
+    check('hover scrolls to an off-screen result when enabled',
+      state.scrollY < beforeHoverScroll - 200,
+      { beforeHoverScroll, after: state.scrollY });
+    const hoverScrolledRect = await extEval(`(() => {
+      const highlight = CSS.highlights.get('findall-hover');
+      const range = highlight ? [...highlight][0] : null;
+      if (!range) return null;
+      const rect = range.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom };
+    })()`);
+    check('hover-scrolled result is visible above the panel',
+      hoverScrolledRect && hoverScrolledRect.top >= 0 &&
+      hoverScrolledRect.bottom <= state.rect.top + 2,
+      { hoverRect: hoverScrolledRect, panelTop: state.rect.top });
+    await extEval(`chrome.storage.sync.set({ scrollOnHover: false })`, true);
+    await sleep(300);
+
+    // --- document minimap ----------------------------------------------
+    await extEval(`chrome.storage.sync.set({ showMinimap: true })`, true);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.minimap && s.minimap.hidden === false &&
+        s.minimap.markers === '16' && s.minimap.canvasWidth > 0 ? s : null;
+    }, 8000);
+    state = await getState();
+    check('document minimap shows all 16 matches',
+      state.minimap && state.minimap.hidden === false &&
+      state.minimap.markers === '16' && state.minimap.canvasWidth > 0 &&
+      state.minimap.canvasHeight > 0,
+      state.minimap);
+    check('minimap viewport indicator is visible',
+      state.minimap && state.minimap.viewHeight > 0, state.minimap);
+
+    await key('Enter', 'Enter', 0);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.minimap && s.minimap.active === '0' && s.count === '1/16' ? s : null;
+    });
+    state = await getState();
+    check('minimap tracks the active result',
+      state.minimap && state.minimap.active === '0', state.minimap);
+
+    await pageEval(`window.scrollTo({ top: 0, behavior: 'auto' })`);
+    await sleep(500);
+    const topMapState = await getState();
+    await pageEval(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' })`);
+    await sleep(500);
+    const bottomMapState = await getState();
+    check('minimap viewport follows the page scroll',
+      topMapState.minimap && bottomMapState.minimap &&
+      bottomMapState.minimap.viewTop > topMapState.minimap.viewTop,
+      { top: topMapState.minimap, bottom: bottomMapState.minimap });
+
+    await pageEval(`window.scrollTo({ top: 0, behavior: 'auto' })`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.scrollY === 0 && s.minimap && s.minimap.viewTop < 10 ? s : null;
+    }, 8000);
+    await sleep(300);
+    const beforeDrag = await getState();
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const rail = root.getElementById('minimap');
+      const view = root.getElementById('minimap-view');
+      const rect = rail.getBoundingClientRect();
+      const x = rect.left + 6;
+      const startY = rect.top + (parseFloat(view.style.top) || 0) + 3;
+      rail.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, button: 0, buttons: 1, clientX: x, clientY: startY
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, buttons: 1, clientX: x, clientY: startY + 80
+      }));
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        bubbles: true, button: 0, buttons: 0, clientX: x, clientY: startY + 80
+      }));
+    })()`);
+    await sleep(700);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.scrollY > beforeDrag.scrollY + 200 &&
+        s.minimap && s.minimap.viewTop > beforeDrag.minimap.viewTop + 20 ? s : null;
+    }, 6000);
+    const afterDrag = await getState();
+    check('dragging the minimap scrolls the page',
+      afterDrag.scrollY > beforeDrag.scrollY + 200,
+      { before: beforeDrag.scrollY, after: afterDrag.scrollY });
+    check('minimap thumb follows the drag',
+      afterDrag.minimap && beforeDrag.minimap &&
+      afterDrag.minimap.viewTop > beforeDrag.minimap.viewTop + 20,
+      { before: beforeDrag.minimap, after: afterDrag.minimap });
+
+    // Clicking the minimap (a completed click, not a drag) jumps to the spot.
+    await pageEval(`window.scrollTo({ top: 0, behavior: 'auto' })`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.scrollY === 0 && s.minimap && s.minimap.viewTop < 10 ? s : null;
+    }, 8000);
+    await sleep(300);
+    const beforeMapClick = (await getState()).scrollY;
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const rail = root.getElementById('minimap');
+      const rect = rail.getBoundingClientRect();
+      const x = rect.left + 5;
+      const y = rect.top + rect.height * 0.9;
+      rail.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, button: 0, buttons: 1, clientX: x, clientY: y
+      }));
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        bubbles: true, button: 0, buttons: 0, clientX: x, clientY: y
+      }));
+      rail.dispatchEvent(new MouseEvent('click', {
+        bubbles: true, clientX: x, clientY: y
+      }));
+    })()`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.scrollY > beforeMapClick + 200 ? s : null;
+    }, 6000);
+    state = await getState();
+    check('clicking the minimap scrolls the document',
+      state.scrollY > beforeMapClick + 200,
+      { before: beforeMapClick, after: state.scrollY });
+
+    await extEval(`chrome.storage.sync.set({ showMinimap: false })`, true);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.minimap && s.minimap.hidden === true ? s : null;
+    }, 6000);
+    check('document minimap can be turned off',
+      (await getState()).minimap.hidden === true);
+
+    // --- scroll inside a nested scrollable box -------------------------
+    await setQuery('Na konci boxu');
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '1' ? s : null;
+    });
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="0"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await waitUntil(() => pageEval(`document.getElementById('scrollBox').scrollTop > 0`));
+    const nestedScroll = await pageEval(`document.getElementById('scrollBox').scrollTop`);
+    check('clicking a result scrolls a nested scroll container', nestedScroll > 0, nestedScroll);
+
+    // --- non-breaking space in the page text ---------------------------
+    await setQuery('pevná mezera');
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '1' ? s : null;
+    });
+    state = await getState();
+    check('phrase with a non-breaking space is found', state.count === '1', state.count);
+
+    // Restore the main query for the following tests.
+    await setQuery('hledaná fráze');
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '16' ? s : null;
+    });
+
+    // --- top dock keeps the match below the panel ----------------------
+    await extEval(`chrome.storage.sync.set({ position: 'top' })`, true);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.panelPosition === 'top' && s.rect.top === 0 ? s : null;
+    });
+    state = await getState();
+    check('position setting switches panel to the top',
+      state.panelPosition === 'top' && state.rect.top === 0 &&
+      Math.abs(state.rect.height - 300) <= 2 && Math.abs(state.rect.width - state.innerWidth) < 30,
+      state.rect);
+
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="0"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '1/16' ? s : null;
+    });
+    await sleep(900);
+    const topActiveRect = await extEval(`(() => {
+      const highlight = CSS.highlights.get('findall-active');
+      const range = highlight ? [...highlight][0] : null;
+      if (!range) return null;
+      const rect = range.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom };
+    })()`);
+    const topPanelRect = (await getState()).rect;
+    check('first match is scrolled below the top panel',
+      topActiveRect && topActiveRect.top >= topPanelRect.bottom - 2,
+      { activeRect: topActiveRect, panelBottom: topPanelRect.bottom });
+
+    // --- position setting -> right dock --------------------------------
+    await extEval(`chrome.storage.sync.set({ position: 'right' })`, true);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.panelPosition === 'right' &&
+        Math.abs(s.rect.right - s.innerWidth) < 30 &&
+        Math.abs(s.rect.width - 460) <= 2 ? s : null;
+    });
+    state = await getState();
+    check('position setting switches panel to the right',
+      state.panelPosition === 'right' &&
+      Math.abs(state.rect.right - state.innerWidth) < 30 &&
+      Math.abs(state.rect.width - 460) <= 2,
+      state.rect);
+    const spacerAfterRight = await pageEval(`!!document.getElementById('findall-page-spacer')`);
+    check('page spacer is removed for a side dock', spacerAfterRight === false, spacerAfterRight);
+
+    // --- context toggle ------------------------------------------------
+    await extEval(`chrome.storage.sync.set({ showContext: false })`, true);
+    await waitUntil(() => pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return root.querySelectorAll('.row').length > 0 &&
+        root.querySelectorAll('.row .pre').length === 0 &&
+        root.querySelectorAll('.row .post').length === 0;
+    })()`));
+    state = await getState();
+    check('turning context off removes before/after text',
+      state.preCount === 0 && state.postCount === 0,
+      { pre: state.preCount, post: state.postCount });
+    await extEval(`chrome.storage.sync.set({ showContext: true })`, true);
+    await sleep(350);
+
+    // --- case sensitivity ----------------------------------------------
+    await extEval(`chrome.storage.sync.set({ caseSensitive: true })`, true);
+    await sleep(350);
+    await setQuery('Hledaná fráze');
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '' && s.emptyHidden === false && s.rowCount === 0 ? s : null;
+    });
+    state = await getState();
+    check('case sensitive search finds nothing for wrong case',
+      state.count === '' && state.emptyHidden === false && state.rowCount === 0, state);
+
+    await extEval(`chrome.storage.sync.set({ caseSensitive: false })`, true);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '16' ? s : null;
+    });
+    state = await getState();
+    check('case insensitive search finds 16 again', state.count === '16', state.count);
+
+    // --- regex ----------------------------------------------------------
+    await extEval(`chrome.storage.sync.set({ regex: true })`, true);
+    await sleep(350);
+    await setQuery('hledaná\\s+fráze');
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '16' ? s : null;
+    });
+    state = await getState();
+    check('regex search finds 16', state.count === '16', state.count);
+    const wholeWordDisabled = await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return root.querySelector('[data-setting="wholeWord"]').disabled;
+    })()`);
+    check('whole word disabled in regex mode', wholeWordDisabled === true, wholeWordDisabled);
+    await extEval(`chrome.storage.sync.set({ regex: false })`, true);
+    await sleep(350);
+
+    // --- close with Escape ---------------------------------------------
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const input = root.getElementById('query');
+      input.focus();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    })()`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'none' ? s : null;
+    });
+    state = await getState();
+    sizes = await highlightSizes();
+    check('Escape closes the panel', state.display === 'none', state.display);
+    check('closing clears page highlights',
+      sizes['findall-all'] === 0 && sizes['findall-active'] === 0 && sizes['findall-hover'] === 0, sizes);
+
+    // --- opening with the page selection pre-filled ---------------------
+    await pageEval(`(() => {
+      const paragraph = document.querySelector('main p');
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    })()`);
+    await key('f', 'KeyF', 2);
+    await waitUntil(async () => {
+      const s = await pageEval(`(() => {
+        const host = document.getElementById('findall-panel-host');
+        const root = host && host.shadowRoot;
+        return host && host.style.display === 'block' && root ? root.getElementById('query').value : '';
+      })()`);
+      return s && s.includes('Na této stránce') ? s : null;
+    });
+    const prefilled = await pageEval(`document.getElementById('findall-panel-host').shadowRoot.getElementById('query').value`);
+    check('opening with a page selection pre-fills the query',
+      typeof prefilled === 'string' && prefilled.includes('Na této stránce'), prefilled);
+    await pageEval(`document.getElementById('findall-panel-host').shadowRoot.getElementById('query').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }))`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'none' ? s : null;
+    });
+
+    // --- options page ---------------------------------------------------
+    await extEval(`chrome.storage.sync.set({ showMinimap: true, centerContent: true })`, true);
+    await sleep(800);
+    await extEval(`chrome.runtime.sendMessage({ type: 'FINDALL_OPEN_OPTIONS' })`, true);
+    let optionsTarget = null;
+    for (let i = 0; i < 40; i++) {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      optionsTarget = list.find((t) => t.type === 'page' && t.url.includes('/options.html'));
+      if (optionsTarget) break;
+      await sleep(150);
+    }
+    check('options page opened', !!optionsTarget, optionsTarget && optionsTarget.url);
+
+    if (optionsTarget) {
+      optionsCdp = new Cdp(optionsTarget.webSocketDebuggerUrl);
+      await optionsCdp.open();
+      await optionsCdp.send('Runtime.enable');
+      await sleep(700);
+      const optionsState = await (async () => {
+        const r = await optionsCdp.send('Runtime.evaluate', {
+          expression: `(() => ({
+            title: document.title,
+            hasForm: !!document.getElementById('positionGroup'),
+            position: document.querySelector('input[name="position"]:checked')?.value,
+            width: document.getElementById('width')?.value,
+            height: document.getElementById('height')?.value,
+            context: document.getElementById('contextChars')?.value,
+            intercept: document.getElementById('interceptCtrlF')?.checked,
+            showMinimap: document.getElementById('showMinimap')?.checked,
+            centerContent: document.getElementById('centerContent')?.checked,
+            hoverScrollDelay: document.getElementById('hoverScrollDelay')?.value
+          }))()`,
+          returnByValue: true
+        });
+        return r.result.value;
+      })();
+      check('options page loads', optionsState.title.includes('Find All') && optionsState.hasForm, optionsState);
+      check('options page reflects stored position', optionsState.position === 'right', optionsState);
+      check('options page reflects stored width', optionsState.width === '460', optionsState);
+      check('options page reflects minimap setting', optionsState.showMinimap === true, optionsState);
+      check('options page reflects centered layout', optionsState.centerContent === true, optionsState);
+      check('options page reflects hover scroll delay', optionsState.hoverScrollDelay === '0', optionsState);
+    }
+
+    // --- console errors -------------------------------------------------
+    function collectErrors(client) {
+      return client.events.filter((event) => {
+        if (event.method === 'Runtime.exceptionThrown') return true;
+        if (event.method === 'Log.entryAdded' && event.params.entry.level === 'error') {
+          const text = event.params.entry.text || '';
+          const url = event.params.entry.url || '';
+          // Ignore favicon 404s and the intentionally blocked test navigation.
+          if (/favicon\.ico/.test(url)) return false;
+          if (/invalid/.test(url) || /invalid/.test(text)) return false;
+          return true;
+        }
+        return false;
+      });
+    }
+    const errors = collectErrors(cdp).concat(optionsCdp ? collectErrors(optionsCdp) : []);
+    check('no uncaught errors or console errors', errors.length === 0,
+      errors.slice(0, 5).map((e) => e.params.exceptionDetails?.text || e.params.entry?.text));
+
+    console.log('');
+    console.log(failures === 0 ? 'ALL TESTS PASSED' : failures + ' TEST(S) FAILED');
+  } finally {
+    if (cdp) cdp.close();
+    if (optionsCdp) optionsCdp.close();
+    child.kill();
+    await sleep(500);
+  }
+  if (failures) process.exitCode = 1;
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

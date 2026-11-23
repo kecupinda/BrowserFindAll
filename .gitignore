@@ -1,0 +1,21 @@
+# Build output (run build.ps1 to generate)
+dist/
+
+# Generated store screenshots — keep store-assets/, the rest is reproducible
+test/store/raw/
+test/store/marketing/*.png
+
+# Packed extensions
+*.xpi
+test/find-all-firefox.xpi
+
+# Node
+node_modules/
+package-lock.json
+
+# Editor / OS junk
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.log

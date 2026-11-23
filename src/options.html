@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Find All – nastavení</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="32" height="32">
+          <circle cx="13.5" cy="13.5" r="8" fill="none" stroke="currentColor" stroke-width="3"></circle>
+          <path d="M20 20l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>Find All</h1>
+        <p class="sub" data-i18n="optionsSubtitle">Panel hledání na stránce – nastavení</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <h2 data-i18n="sectionPanel">Panel</h2>
+
+        <div class="field">
+          <span class="label" data-i18n="positionLabel">Umístění panelu</span>
+          <div class="segmented" id="positionGroup" role="radiogroup" aria-label="Umístění panelu"
+            data-i18n-aria-label="positionLabel">
+            <label><input type="radio" name="position" value="bottom"><span data-i18n="positionBottom">Dole</span></label>
+            <label><input type="radio" name="position" value="top"><span data-i18n="positionTop">Nahoře</span></label>
+            <label><input type="radio" name="position" value="right"><span data-i18n="positionRight">Vpravo</span></label>
+            <label><input type="radio" name="position" value="left"><span data-i18n="positionLeft">Vlevo</span></label>
+          </div>
+          <p class="hint" data-i18n="panelHint">Panel se zobrazí jako postranní lišta nebo pruh v okně prohlížeče. Velikost lze měnit i tažením za okraj panelu.</p>
+        </div>
+
+        <div class="field two-col">
+          <div>
+            <label class="label" for="height" data-i18n="heightLabel">Výška panelu (dole / nahoře)</label>
+            <div class="range-row">
+              <input type="range" id="height" min="140" max="800" step="10">
+              <output id="heightOut" for="height"></output>
+            </div>
+          </div>
+          <div>
+            <label class="label" for="width" data-i18n="widthLabel">Šířka panelu (vlevo / vpravo)</label>
+            <div class="range-row">
+              <input type="range" id="width" min="280" max="900" step="10">
+              <output id="widthOut" for="width"></output>
+            </div>
+          </div>
+        </div>
+
+        <label class="check">
+          <input type="checkbox" id="centerContent">
+          <span>
+            <strong data-i18n="centerContentTitle">Vycentrovat obsah panelu</strong>
+            <em data-i18n="centerContentDesc">Na širokých monitorech omezí šířku horního/dolního panelu na max. 1100 px a vycentruje ho. Postranní panel zůstane beze změny.</em>
+          </span>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="sectionSearch">Hledání</h2>
+
+        <div class="field">
+          <label class="label" for="contextChars" data-i18n="contextCharsLabel">Délka kontextu</label>
+          <div class="range-row">
+            <input type="range" id="contextChars" min="0" max="200" step="5">
+            <output id="contextCharsOut" for="contextChars"></output>
+          </div>
+          <p class="hint" data-i18n="contextCharsHint">Kolik znaků před a za nalezenou frází se zobrazí v seznamu výsledků.</p>
+        </div>
+
+        <label class="check">
+          <input type="checkbox" id="showContext">
+          <span>
+            <strong data-i18n="showContextTitle">Zobrazovat kontext</strong>
+            <em data-i18n="showContextDesc">Ve výsledcích ukazovat text před a za hledanou frází.</em>
+          </span>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="highlightAll">
+          <span>
+            <strong data-i18n="highlightAllTitle">Zvýraznit všechny výskyty</strong>
+            <em data-i18n="highlightAllDesc">Všechny nalezené fráze na stránce budou zvýrazněné žlutě.</em>
+          </span>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="showMinimap">
+          <span>
+            <strong data-i18n="showMinimapTitle">Zobrazit mapu dokumentu</strong>
+            <em data-i18n="showMinimapDesc">V panelu se zobrazí svislá miniatura celé stránky se značkami výskytů. Kliknutím nebo tažením na mapě se posunete.</em>
+          </span>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="interceptCtrlF">
+          <span>
+            <strong data-i18n="interceptTitle">Převzít Ctrl+F</strong>
+            <em data-i18n="interceptDesc">Klávesa Ctrl+F otevře tento panel místo nativního hledání prohlížeče. Vypněte, pokud chcete původní hledání.</em>
+          </span>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="openWithSelection">
+          <span>
+            <strong data-i18n="prefillTitle">Předvyplnit označený text</strong>
+            <em data-i18n="prefillDesc">Při otevření panelu se do pole vloží text, který je právě označený na stránce.</em>
+          </span>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="scrollOnHover">
+          <span>
+            <strong data-i18n="scrollOnHoverTitle">Odscrollovat na výskyt při najetí myší</strong>
+            <em data-i18n="scrollOnHoverDesc">Když najedete na výsledek, který momentálně není na stránce vidět, prohlížeč na něj odscrolluje.</em>
+          </span>
+        </label>
+
+        <div class="field">
+          <label class="label" for="hoverScrollDelay" data-i18n="hoverDelayLabel">Zpoždění odscrollování při najetí myší</label>
+          <div class="delay-row">
+            <input type="number" id="hoverScrollDelay" class="number" min="0" max="2000" step="10">
+            <span class="unit">ms</span>
+          </div>
+          <p class="hint" data-i18n="hoverDelayHint">Hodnota 0 znamená okamžité odscrollování. Vyšší hodnota brání skákání při rychlém přejíždění seznamem.</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="maxMatches" data-i18n="maxMatchesLabel">Maximální počet výskytů</label>
+          <input type="number" id="maxMatches" min="100" max="20000" step="100" class="number">
+          <p class="hint" data-i18n="maxMatchesHint">Ochrana proti extrémně dlouhým stránkám. Pro běžné použití stačí 5000.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="sectionAppearance">Vzhled</h2>
+
+        <div class="field">
+          <label class="label" for="theme" data-i18n="themeLabel">Motiv panelu</label>
+          <select id="theme" class="select">
+            <option value="auto" data-i18n="themeAuto">Podle systému</option>
+            <option value="light" data-i18n="themeLight">Světlý</option>
+            <option value="dark" data-i18n="themeDark">Tmavý</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="sectionShortcuts">Klávesové zkratky</h2>
+        <table class="keys">
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>F</kbd></td><td data-i18n="shortcutFocus">Otevřít / zaměřit panel hledání</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd></td><td data-i18n="shortcutToggle">Otevřít / zavřít panel odkudkoli</td></tr>
+            <tr><td><kbd>Enter</kbd></td><td data-i18n="shortcutNext">Další výskyt</td></tr>
+            <tr><td><kbd>Shift</kbd> + <kbd>Enter</kbd></td><td data-i18n="shortcutPrev">Předchozí výskyt</td></tr>
+            <tr><td><kbd>F3</kbd> / <kbd>Shift</kbd> + <kbd>F3</kbd></td><td data-i18n="shortcutNextPrev">Další / předchozí výskyt</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td data-i18n="shortcutClose">Zavřít panel</td></tr>
+          </tbody>
+        </table>
+        <p class="hint"><span data-i18n="shortcutHintBefore">Zkratku</span>
+          <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd>
+          <span data-i18n="shortcutHintAfter">lze změnit v nastavení klávesových zkratek prohlížeče.</span></p>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="sectionHow">Jak to funguje</h2>
+        <ul class="bullets">
+          <li data-i18n="bullet1">Panel najde všechny výskyty hledané fráze v textu stránky a zobrazí je jako přehledný seznam.</li>
+          <li data-i18n="bullet2">Kliknutí na výsledek na stránce odscrolluje na dané místo.</li>
+          <li data-i18n="bullet3">Najetí myší na výsledek zvýrazní frázi na stránce a rámeček ukáže její okolní blok (odstavec, položku seznamu…).</li>
+          <li data-i18n="bullet4">Mezi výsledky se pohybujete klávesami Enter a Shift+Enter nebo šipkami nahoru/dolů.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <button type="button" id="reset" class="btn" data-i18n="resetButton">Obnovit výchozí nastavení</button>
+      <span id="status" class="status" role="status" aria-live="polite"></span>
+    </footer>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>
