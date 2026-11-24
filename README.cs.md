@@ -216,7 +216,8 @@ Rozšíření používá:
 - přístup ke všem stránkám (`<all_urls>`) – aby mohl panel běžet na libovolné stránce
   a mohl přeskočit `Ctrl+F`.
 
-Data se nikam neposílají; vše běží lokálně v prohlížeči.
+Data se nikam neposílají; vše běží lokálně v prohlížeči. Úplné zásady ochrany soukromí
+jsou v [PRIVACY.md](PRIVACY.md).
 
 ## Licence
 

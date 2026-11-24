@@ -212,7 +212,8 @@ The extension uses:
 - access to all pages (`<all_urls>`) – so the panel can run on any page and can take over
   `Ctrl+F`.
 
-No data is sent anywhere; everything runs locally in the browser.
+No data is sent anywhere; everything runs locally in the browser. The full privacy policy
+is in [PRIVACY.md](PRIVACY.md).
 
 ## License
 
