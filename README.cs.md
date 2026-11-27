@@ -57,14 +57,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Klikněte na **Načíst rozbalené** a vyberte složku `dist/brave`.
 4. Rozšíření se objeví na liště; kliknutím na ikonu otevřete/zavřete panel.
 
-Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.0.zip`
+Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.1.zip`
 (rozbalte jej a načtěte jako rozbalené rozšíření).
 
 ### Firefox
 
 1. Otevřete `about:debugging#/runtime/this-firefox`.
 2. Klikněte na **Načíst dočasný doplněk…** (Load Temporary Add-on).
-3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.0.xpi`.
+3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.1.xpi`.
 
 > Firefox Release nedovoluje trvalou instalaci nepodepsaných doplňků. Dočasný doplněk
 > vydrží do restartu prohlížeče. Pro trvalou instalaci je potřeba doplněk podepsat

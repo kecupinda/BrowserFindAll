@@ -1,5 +1,5 @@
 import { spawn, execSync } from 'node:child_process';
-import { mkdir, writeFile, rm, copyFile } from 'node:fs/promises';
+import { mkdir, writeFile, rm, copyFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { Marionette, sleep } from './marionette.mjs';
 
@@ -51,7 +51,16 @@ async function startFirefox() {
 
 async function main() {
   await mkdir(OUT, { recursive: true });
-  await copyFile(path.resolve('dist/find-all-panel-firefox-v1.0.0.zip'), XPI);
+
+  // The build names the ZIP after the manifest version, so look it up instead
+  // of hard-coding it and breaking on every version bump.
+  const built = (await readdir(path.resolve('dist'))).filter(
+    (name) => /^find-all-panel-firefox-v.+\.zip$/.test(name)
+  );
+  if (built.length !== 1) {
+    throw new Error('expected one Firefox ZIP in dist/, found: ' + built.join(', '));
+  }
+  await copyFile(path.resolve('dist', built[0]), XPI);
 
   const child = await startFirefox();
   const m = new Marionette(PORT);
