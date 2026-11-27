@@ -49,8 +49,19 @@
       "css": [
         "page.css"
       ],
-      "run_at": "document_idle",
+      "run_at": "document_start",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "frames.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
     }
   ],
   "options_ui": {

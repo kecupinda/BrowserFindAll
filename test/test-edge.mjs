@@ -131,6 +131,27 @@ async function main() {
       return result.result.value;
     }
 
+    async function refreshExtensionContext(timeout = 6000) {
+      // A navigation gives the isolated world a new context id; the cached one
+      // from the first page then answers "Cannot find context with specified id".
+      const previous = extensionContextId;
+      const deadline = Date.now() + timeout;
+      for (;;) {
+        let id = null;
+        for (const event of cdp.events) {
+          if (event.method !== 'Runtime.executionContextCreated') continue;
+          const context = event.params.context;
+          if (context.origin && context.origin.startsWith('chrome-extension://')) id = context.id;
+        }
+        if (id && id !== previous) {
+          extensionContextId = id;
+          return id;
+        }
+        if (Date.now() >= deadline) return extensionContextId;
+        await sleep(120);
+      }
+    }
+
     async function pageEval(expression) {
       const result = await cdp.send('Runtime.evaluate', {
         expression,
@@ -778,6 +799,47 @@ async function main() {
       const s = await getState();
       return s.display === 'none' ? s : null;
     });
+
+    // --- Ctrl+F on a page that swallows it, and inside a sub-frame --------
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/frame-test.html' });
+    await sleep(1500);
+    await refreshExtensionContext();
+
+    await key('f', 'KeyF', 2);
+    const swallowState = await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    });
+    check('Ctrl+F wins over a page that swallows it',
+      !!swallowState && swallowState.display === 'block', swallowState && swallowState.display);
+
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.getElementById('query').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    })()`);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'none' ? s : null;
+    });
+
+    const frameCancelled = await pageEval(`(() => {
+      const frame = document.getElementById('inner');
+      const doc = frame && frame.contentDocument;
+      if (!doc) return 'no-document';
+      const event = new KeyboardEvent('keydown', {
+        key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true
+      });
+      return doc.dispatchEvent(event) ? 'not-cancelled' : 'cancelled';
+    })()`);
+    check('Ctrl+F inside a sub-frame is cancelled', frameCancelled === 'cancelled', frameCancelled);
+
+    const frameState = await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    }, 6000);
+    check('Ctrl+F inside a sub-frame opens the panel in the top frame',
+      !!frameState && frameState.display === 'block', frameState && frameState.display);
 
     // --- options page ---------------------------------------------------
     await extEval(`chrome.storage.sync.set({ showMinimap: true, centerContent: true })`, true);

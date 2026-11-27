@@ -2906,7 +2906,10 @@
     // Ignore.
   }
 
-  document.addEventListener('keydown', onDocumentKeyDown, true);
+  // Capture the key on window, not document: a page that stops propagation in
+  // its own window-level handler would otherwise hide Ctrl+F from us and let the
+  // browser's find bar open first.
+  window.addEventListener('keydown', onDocumentKeyDown, true);
   window.addEventListener('resize', handleWindowResize);
   window.addEventListener('scroll', handlePageScroll, true);
   document.addEventListener('fullscreenchange', handleFullscreenChange);

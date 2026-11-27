@@ -31,7 +31,8 @@ uživatelského rozhraní prohlížeče.
   roztahovat do stran.
 - Všechny výskyty jsou na stránce **zvýrazněné žlutě**, aktuální oranžově.
 - Pohyb mezi výsledky: **Enter / Shift+Enter**, **F3 / Shift+F3**, šipky nahoru/dolů.
-- Volitelně **převezme Ctrl+F** (dá se vypnout v nastavení).
+- Volitelně **převezme Ctrl+F** (dá se vypnout v nastavení), i když je fokus uvnitř
+  vloženého rámce (iframe).
 - Panel lze umístit **dole, nahoře, vpravo nebo vlevo**, velikost měnit tažením za okraj
   nebo v nastavení.
 - V horním/dolním panelu je celé záhlaví na **jednom řádku** (přepínače hledání, pole,
@@ -160,6 +161,7 @@ src/                 zdrojové soubory rozšíření
   content.js         panel, index textu, hledání, zvýrazňování
   page.css           styly pro ::highlight na stránce
   background.js      toolbar, klávesová zkratka, otevření nastavení
+  frames.js          předání Ctrl+F z vnořených rámců (panel je v hlavním rámci)
   options.html/css/js nastavení
   icons/             ikony
   _locales/cs/       české texty (messages.json)

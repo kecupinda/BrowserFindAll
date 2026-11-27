@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Find All – frame test</title>
+<script>
+  // Simulates a page that swallows Ctrl+F in its own window capture handler.
+  // The extension registers its listener at document_start, before this script
+  // runs, so the panel must still open.
+  window.__pageCtrlF = 0;
+  window.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey &&
+        (event.key === 'f' || event.key === 'F')) {
+      window.__pageCtrlF++;
+      event.stopImmediatePropagation();
+    }
+  }, true);
+</script>
+</head>
+<body>
+  <h1>Frame test</h1>
+  <p>Outer frame text. Hledaná fráze is not here, the panel only has to open.</p>
+  <p><iframe id="inner" src="frame-test-inner.html" width="480" height="160"
+    title="Sub-frame"></iframe></p>
+</body>
+</html>

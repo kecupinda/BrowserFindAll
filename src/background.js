@@ -46,6 +46,19 @@ try {
 try {
   api.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message || typeof message !== 'object') return false;
+    if (message.type === 'FINDALL_CTRL_F_IN_FRAME') {
+      // A sub-frame has the focus and saw Ctrl+F; open the panel in the top frame.
+      const tabId = sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
+      if (tabId !== null) {
+        try {
+          const result = api.tabs.sendMessage(tabId, { type: 'FINDALL_OPEN' }, { frameId: 0 });
+          if (result && typeof result.catch === 'function') result.catch(() => {});
+        } catch (e) {
+          // No content script in the top frame (XML pages, PDF viewer...).
+        }
+      }
+      return false;
+    }
     if (message.type === 'FINDALL_OPEN_OPTIONS') {
       try {
         api.runtime.openOptionsPage();

@@ -9,6 +9,7 @@ const PROFILE = path.join(process.env.TEMP || '.', 'findall-firefox-test-profile
 const XPI = path.resolve('test/find-all-firefox.xpi');
 const OUT = path.resolve('test/shots');
 const URL = 'http://127.0.0.1:8765/demo.html';
+const FRAME_URL = 'http://127.0.0.1:8765/frame-test.html';
 
 let failures = 0;
 function check(name, condition, detail) {
@@ -333,6 +334,35 @@ async function main() {
       (state.highlights.active ?? 0) === 0 &&
       (state.highlights.hover ?? 0) === 0,
       state.highlights);
+
+    // --- Ctrl+F on a page that swallows it, and inside a sub-frame --------
+    await m.command('WebDriver:Navigate', { url: FRAME_URL });
+    await sleep(1400);
+
+    await m.pressCombo('\uE009', 'f');
+    state = await waitForState((s) => s.host && s.display === 'block');
+    check('Ctrl+F wins over a page that swallows it in Firefox',
+      state.host && state.display === 'block', state.display);
+
+    await m.script(`document.getElementById('findall-panel-host').shadowRoot.getElementById('query')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }))`);
+    await waitForState((s) => s.display === 'none');
+
+    const frameCancelled = await m.script(`return (() => {
+      const frame = document.getElementById('inner');
+      const doc = frame && frame.contentDocument;
+      if (!doc) return 'no-document';
+      const event = new doc.defaultView.KeyboardEvent('keydown', {
+        key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true
+      });
+      return doc.dispatchEvent(event) ? 'not-cancelled' : 'cancelled';
+    })()`);
+    check('Ctrl+F inside a sub-frame is cancelled in Firefox',
+      frameCancelled === 'cancelled', frameCancelled);
+
+    state = await waitForState((s) => s.host && s.display === 'block', 6000);
+    check('Ctrl+F inside a sub-frame opens the panel in Firefox',
+      state.host && state.display === 'block', state.display);
 
     console.log('');
     console.log(failures === 0 ? 'ALL FIREFOX TESTS PASSED' : failures + ' FIREFOX TEST(S) FAILED');

@@ -28,7 +28,8 @@ UI language automatically.
   top/bottom panel limits its width to 1100 px and centers the toolbar and the results.
 - All matches are highlighted **yellow** on the page, the current one **orange**.
 - Moving between results: **Enter / Shift+Enter**, **F3 / Shift+F3**, arrow keys.
-- Optionally **takes over Ctrl+F** (can be disabled in the settings).
+- Optionally **takes over Ctrl+F** (can be disabled in the settings), including when the
+  focus is inside an embedded frame.
 - The panel can be docked **bottom, top, right or left**; resize it by dragging its edge
   or in the settings.
 - In the top/bottom panel the whole header sits on **one row** (search toggles, field,
@@ -156,6 +157,7 @@ src/                 extension sources
   content.js         panel, text index, search, highlighting
   page.css           styles for ::highlight on the page
   background.js      toolbar, keyboard shortcut, opening the settings
+  frames.js          Ctrl+F relay for sub-frames (panel lives in the top frame)
   options.html/css/js settings page
   icons/             icons
   _locales/cs/       Czech strings (messages.json)
