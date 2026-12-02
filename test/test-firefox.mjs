@@ -10,6 +10,7 @@ const XPI = path.resolve('test/find-all-firefox.xpi');
 const OUT = path.resolve('test/shots');
 const URL = 'http://127.0.0.1:8765/demo.html';
 const FRAME_URL = 'http://127.0.0.1:8765/frame-test.html';
+const FRAMES_URL = 'http://127.0.0.1:8765/demo-frames.html';
 
 let failures = 0;
 function check(name, condition, detail) {
@@ -399,6 +400,25 @@ async function main() {
     check('Escape inside a sub-frame closes the panel in Firefox',
       frameEscaped === 'sent' && state.display === 'none',
       { frameEscaped, display: state.display });
+
+    // --- matches inside a same-origin iframe ------------------------------
+    await m.command('WebDriver:Navigate', { url: FRAMES_URL });
+    await sleep(1400);
+    await m.pressCombo('\uE009', 'f');
+    state = await waitForState((s) => s.host && s.display === 'block');
+    await setQuery('hledaná fráze');
+    state = await waitForState((s) => s.count === '3', 10000);
+    check('finds matches inside a same-origin iframe in Firefox',
+      state.count === '3', state.count);
+
+    const frameHighlightCount = await m.script(`return (() => {
+      const frame = document.getElementById('inner');
+      const win = frame && frame.contentWindow;
+      const reg = win && win.CSS && win.CSS.highlights;
+      const all = reg ? reg.get('findall-all') : null;
+      return all ? all.size : -1;
+    })()`);
+    check('highlights the frame matches in Firefox', frameHighlightCount === 2, frameHighlightCount);
 
     console.log('');
     console.log(failures === 0 ? 'ALL FIREFOX TESTS PASSED' : failures + ' FIREFOX TEST(S) FAILED');

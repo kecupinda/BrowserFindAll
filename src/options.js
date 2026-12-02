@@ -25,6 +25,7 @@
     centerContent: true,
     floatX: null,
     floatY: null,
+    smoothScroll: 'smart',
     theme: 'auto',
     maxMatches: 1000
   });
@@ -45,6 +46,7 @@
     showMinimap: document.getElementById('showMinimap'),
     centerContent: document.getElementById('centerContent'),
     centerContentRow: document.getElementById('centerContentRow'),
+    smoothScroll: document.getElementById('smoothScroll'),
     interceptCtrlF: document.getElementById('interceptCtrlF'),
     openWithSelection: document.getElementById('openWithSelection'),
     scrollOnHover: document.getElementById('scrollOnHover'),
@@ -174,6 +176,9 @@
     fields.highlightAll.checked = !!settings.highlightAll;
     fields.showMinimap.checked = !!settings.showMinimap;
     fields.centerContent.checked = !!settings.centerContent;
+    fields.smoothScroll.value = ['smart', 'always', 'never'].includes(settings.smoothScroll)
+      ? settings.smoothScroll
+      : DEFAULTS.smoothScroll;
     fields.interceptCtrlF.checked = !!settings.interceptCtrlF;
     fields.openWithSelection.checked = !!settings.openWithSelection;
     fields.scrollOnHover.checked = !!settings.scrollOnHover;
@@ -203,6 +208,9 @@
       highlightAll: fields.highlightAll.checked,
       showMinimap: fields.showMinimap.checked,
       centerContent: fields.centerContent.checked,
+      smoothScroll: ['smart', 'always', 'never'].includes(fields.smoothScroll.value)
+        ? fields.smoothScroll.value
+        : DEFAULTS.smoothScroll,
       interceptCtrlF: fields.interceptCtrlF.checked,
       openWithSelection: fields.openWithSelection.checked,
       scrollOnHover: fields.scrollOnHover.checked,
@@ -272,6 +280,7 @@
   fields.highlightAll.addEventListener('change', handleChange);
   fields.showMinimap.addEventListener('change', handleChange);
   fields.centerContent.addEventListener('change', handleChange);
+  fields.smoothScroll.addEventListener('change', handleChange);
   fields.interceptCtrlF.addEventListener('change', handleChange);
   fields.openWithSelection.addEventListener('change', handleChange);
   fields.scrollOnHover.addEventListener('change', handleChange);

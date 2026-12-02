@@ -1015,6 +1015,124 @@ async function main() {
       frameEscape === 'sent' && !!closedByFrame,
       { frameEscape, display: closedByFrame && closedByFrame.display });
 
+    // --- searching inside a same-origin iframe ---------------------------
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-frames.html' });
+    await sleep(1600);
+    await refreshExtensionContext();
+
+    await key('f', 'KeyF', 2);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    });
+    await setQuery('hledaná fráze');
+    const framesState = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '3' ? s : null;
+    }, 8000);
+    check('finds matches inside a same-origin iframe',
+      !!framesState && framesState.count === '3', framesState && framesState.count);
+
+    const frameHighlights = await pageEval(`(() => {
+      const frame = document.getElementById('inner');
+      const win = frame && frame.contentWindow;
+      const reg = win && win.CSS && win.CSS.highlights;
+      const all = reg ? reg.get('findall-all') : null;
+      return { supported: !!reg, count: all ? all.size : 0 };
+    })()`);
+    check('highlights the frame matches inside the frame',
+      frameHighlights.supported && frameHighlights.count === 2, frameHighlights);
+
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="2"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await sleep(1000);
+
+    const frameActive = await pageEval(`(() => {
+      const frame = document.getElementById('inner');
+      const win = frame && frame.contentWindow;
+      const reg = win && win.CSS && win.CSS.highlights;
+      const active = reg ? reg.get('findall-active') : null;
+      return { active: active ? active.size : 0, scrollTop: win ? win.scrollY : -1 };
+    })()`);
+    check('clicking a frame result highlights and scrolls inside the frame',
+      frameActive.active === 1 && frameActive.scrollTop > 100, frameActive);
+
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="2"]').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    })()`);
+    await sleep(500);
+    const hoverBoxes = await pageEval(`(() => {
+      const overlay = document.getElementById('findall-overlay-host');
+      const root = overlay && overlay.shadowRoot;
+      const frame = document.getElementById('inner').getBoundingClientRect();
+      const boxes = root ? [...root.querySelectorAll('.box.hover')] : [];
+      let outside = 0;
+      for (const box of boxes) {
+        const rect = box.getBoundingClientRect();
+        if (rect.top < frame.top - 3 || rect.bottom > frame.bottom + 3) outside++;
+      }
+      return { count: boxes.length, outside, frameTop: frame.top, frameBottom: frame.bottom };
+    })()`);
+    check('hover overlay for a frame match lands inside the frame',
+      hoverBoxes.count > 0 && hoverBoxes.outside === 0, hoverBoxes);
+
+    // --- a long page of stacked iframes must jump instantly --------------
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-frames-long.html' });
+    await sleep(1800);
+    await refreshExtensionContext();
+
+    await key('f', 'KeyF', 2);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    });
+    await setQuery('hluboký cíl');
+    const longState = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '12' ? s : null;
+    }, 10000);
+    check('finds the match in every stacked frame',
+      !!longState && longState.count === '12', longState && longState.count);
+
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="11"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await sleep(220);
+
+    const jump = await pageEval(`(() => ({
+      y: window.scrollY,
+      max: document.documentElement.scrollHeight - window.innerHeight
+    }))()`);
+    check('long jumps across stacked frames scroll without animation',
+      jump.y > 3000 && jump.y > jump.max * 0.6, jump);
+
+    // --- the smooth scrolling setting -------------------------------------
+    await extEval(`chrome.storage.sync.set({ smoothScroll: 'never' })`, true);
+    await sleep(350);
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="2"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await sleep(180);
+    const neverA = await pageEval('window.scrollY');
+    await sleep(160);
+    const neverB = await pageEval('window.scrollY');
+    check('smooth scrolling can be turned off',
+      Math.abs(neverB - neverA) < 2 && neverA > 500, { neverA, neverB });
+
+    await extEval(`chrome.storage.sync.set({ smoothScroll: 'always' })`, true);
+    await sleep(350);
+    const alwaysSetting = await extEval(`chrome.storage.sync.get({ smoothScroll: 'smart' })`, true);
+    check('smooth scrolling setting accepts "always"',
+      alwaysSetting.smoothScroll === 'always', alwaysSetting);
+
+    await extEval(`chrome.storage.sync.set({ smoothScroll: 'smart' })`, true);
+    await sleep(250);
+
     // --- options page ---------------------------------------------------
     await extEval(`chrome.storage.sync.set({ showMinimap: true, centerContent: true })`, true);
     await sleep(800);
@@ -1046,6 +1164,7 @@ async function main() {
             intercept: document.getElementById('interceptCtrlF')?.checked,
             showMinimap: document.getElementById('showMinimap')?.checked,
             centerContent: document.getElementById('centerContent')?.checked,
+            smoothScroll: document.getElementById('smoothScroll')?.value,
             centerRowVisible: (() => {
               const row = document.getElementById('centerContentRow');
               return !!row && getComputedStyle(row).display !== 'none';
@@ -1064,6 +1183,7 @@ async function main() {
       check('options page reflects stored width', optionsState.width === '460', optionsState);
       check('options page reflects minimap setting', optionsState.showMinimap === true, optionsState);
       check('options page reflects centered layout', optionsState.centerContent === true, optionsState);
+      check('options page reflects smooth scrolling', optionsState.smoothScroll === 'smart', optionsState.smoothScroll);
       check('centered option is hidden for side docks', optionsState.centerRowVisible === false,
         optionsState.centerRowVisible);
 

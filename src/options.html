@@ -62,6 +62,16 @@
             <em data-i18n="centerContentDesc">Na širokých monitorech omezí šířku obsahu horního/dolního panelu na max. 1100 px a vycentruje ho, panel sám zůstává přes celou šířku okna. Zobrazuje se jen pro horní a dolní umístění.</em>
           </span>
         </label>
+
+        <div class="field">
+          <label class="label" for="smoothScroll" data-i18n="smoothScrollLabel">Plynulé scrollování</label>
+          <select id="smoothScroll" class="select">
+            <option value="smart" data-i18n="smoothSmart">Jen na krátké vzdálenosti (do 2 obrazovek)</option>
+            <option value="always" data-i18n="smoothAlways">Vždy</option>
+            <option value="never" data-i18n="smoothNever">Nikdy</option>
+          </select>
+          <p class="hint" data-i18n="smoothScrollHint">Jak se panel přesouvá na výsledek. U dlouhých skoků je plynulá animace pomalá.</p>
+        </div>
       </section>
 
       <section class="card">

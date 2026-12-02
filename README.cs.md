@@ -14,6 +14,8 @@ uživatelského rozhraní prohlížeče.
 
 - Najde **všechny výskyty** hledané fráze v textu stránky (i napříč inline elementy,
   např. `hledaná <strong>fráze</strong>`).
+- Prohledává i **vnořené rámce (iframe) ze stejného webu** – výsledky z nich se slijí
+  do jednoho seznamu a zvýrazní se přímo v rámci.
 - Výsledky zobrazí jako seznam s **číslem výskytu**, **textem před** a **textem za**
   hledanou frází a typem bloku (odstavec, položka seznamu, buňka tabulky…).
 - **Kliknutí na výsledek** na stránce odscrolluje na dané místo – i v případě, že je
@@ -59,14 +61,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Klikněte na **Načíst rozbalené** a vyberte složku `dist/brave`.
 4. Rozšíření se objeví na liště; kliknutím na ikonu otevřete/zavřete panel.
 
-Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.2.zip`
+Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.3.zip`
 (rozbalte jej a načtěte jako rozbalené rozšíření).
 
 ### Firefox
 
 1. Otevřete `about:debugging#/runtime/this-firefox`.
 2. Klikněte na **Načíst dočasný doplněk…** (Load Temporary Add-on).
-3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.2.xpi`.
+3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.3.xpi`.
 
 > Firefox Release nedovoluje trvalou instalaci nepodepsaných doplňků. Dočasný doplněk
 > vydrží do restartu prohlížeče. Pro trvalou instalaci je potřeba doplněk podepsat
@@ -108,6 +110,9 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 - **Vycentrovat obsah panelu** – ve výchozím stavu zapnuto, zobrazuje se jen pro horní
   a dolní umístění. Panel sám zůstává přes celou šířku okna, jen jeho obsah se omezí na
   max. 1100 px a vycentruje. Postranní a plovoucí panel se nemění.
+- **Plynulé scrollování** – *jen na krátké vzdálenosti* (výchozí, do dvou obrazovek),
+  *vždy*, nebo *nikdy*. Na dlouhých stránkách je plynulá animace pomalá, proto se
+  vzdálenější cíle přesouvají okamžitě.
 - **Délka kontextu** – kolik znaků před a za výskytem se zobrazí.
 - **Zobrazovat kontext**, **Zvýraznit všechny výskyty**.
 - **Převzít Ctrl+F** – vypněte, pokud chcete používat nativní hledání prohlížeče
@@ -141,7 +146,8 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 
 ## Omezení
 
-- Hledá se pouze v **hlavním rámci** stránky; text v `iframe` se neprohledává.
+- Hledá se v **hlavním dokumentu i ve vnořených rámcích ze stejného webu**. Rámce
+  z cizí domény prohlížeč nedovolí číst, ty se přeskakují (stejně jako dřív).
 - Neprohledává se text v **uzavřeném shadow DOM** a v `canvas`/PDF prohlížeči.
 - Vynechává se text ve skrytých prvcích, formulářových polích (`input`, `textarea`),
   skriptech a podobně – stejně jako nativní hledání.

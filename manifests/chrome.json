@@ -3,7 +3,7 @@
   "default_locale": "en",
   "name": "__MSG_extensionName__",
   "short_name": "__MSG_extensionShortName__",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "__MSG_extensionDescription__",
   "minimum_chrome_version": "105",
   "permissions": [
@@ -46,9 +46,6 @@
       "js": [
         "content.js"
       ],
-      "css": [
-        "page.css"
-      ],
       "run_at": "document_start",
       "all_frames": false
     },
@@ -58,6 +55,9 @@
       ],
       "js": [
         "frames.js"
+      ],
+      "css": [
+        "page.css"
       ],
       "run_at": "document_start",
       "all_frames": true,

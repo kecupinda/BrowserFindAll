@@ -37,6 +37,7 @@
     centerContent: true,
     floatX: null,
     floatY: null,
+    smoothScroll: 'smart',
     theme: 'auto',
     maxMatches: 1000
   });
@@ -111,6 +112,7 @@
 
   let mutationObserver = null;
   let mutationTimer = 0;
+  let observedDocs = new Set();
 
   let flashTimer = 0;
   let navToken = 0;
@@ -178,6 +180,119 @@
         range.startContainer.isConnected && range.endContainer.isConnected);
     } catch (e) {
       return false;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Same-origin frames                                                 */
+  /* ------------------------------------------------------------------ */
+
+  // Documents we can read: the page itself plus every same-origin iframe
+  // (including nested ones). Cross-origin frames are skipped by the browser,
+  // contentDocument is simply null for them.
+  function frameDocuments() {
+    const docs = [];
+    const seen = new Set();
+    const walk = (doc, depth) => {
+      if (!doc || seen.has(doc) || depth > 4) return;
+      seen.add(doc);
+      docs.push(doc);
+      let frames = [];
+      try { frames = doc.querySelectorAll('iframe, frame'); } catch (e) { return; }
+      for (const frame of frames) {
+        let child = null;
+        try { child = frame.contentDocument; } catch (e) { child = null; }
+        if (!child || !child.documentElement || !child.body) continue;
+        let rect = null;
+        try { rect = frame.getBoundingClientRect(); } catch (e) { rect = null; }
+        if (rect && (rect.width < 2 || rect.height < 2)) continue;
+        walk(child, depth + 1);
+      }
+    };
+    walk(document, 0);
+    return docs;
+  }
+
+  function currentDocs() {
+    if (index && index.docs && index.docs.length) return index.docs;
+    return [document];
+  }
+
+  // Maps a rectangle from a frame document into the top frame's viewport and
+  // clips it to the visible part of the frame.
+  function docToTop(doc) {
+    if (!doc || doc === document) {
+      return {
+        dx: 0,
+        dy: 0,
+        clip: {
+          left: 0,
+          top: 0,
+          right: document.documentElement.clientWidth || window.innerWidth,
+          bottom: window.innerHeight
+        }
+      };
+    }
+    let win;
+    try { win = doc.defaultView; } catch (e) { return null; }
+    if (!win) return null;
+    let clip = { left: 0, top: 0, right: win.innerWidth, bottom: win.innerHeight };
+    let dx = 0;
+    let dy = 0;
+    let current = doc;
+    let guard = 0;
+    while (current !== document && guard++ < 8) {
+      let frame = null;
+      try { frame = current.defaultView && current.defaultView.frameElement; } catch (e) { frame = null; }
+      if (!frame) return null;
+      let rect;
+      try { rect = frame.getBoundingClientRect(); } catch (e) { return null; }
+      const ox = rect.left + (frame.clientLeft || 0);
+      const oy = rect.top + (frame.clientTop || 0);
+      clip = {
+        left: clip.left + ox,
+        top: clip.top + oy,
+        right: clip.right + ox,
+        bottom: clip.bottom + oy
+      };
+      dx += ox;
+      dy += oy;
+      current = frame.ownerDocument;
+    }
+    if (current !== document) return null;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = window.innerHeight;
+    clip = {
+      left: Math.max(clip.left, 0),
+      top: Math.max(clip.top, 0),
+      right: Math.min(clip.right, vw),
+      bottom: Math.min(clip.bottom, vh)
+    };
+    return { dx, dy, clip };
+  }
+
+  function topRect(doc, rect) {
+    if (!rect) return null;
+    if (!doc || doc === document) {
+      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    }
+    const map = docToTop(doc);
+    if (!map) return null;
+    const left = Math.max(rect.left + map.dx, map.clip.left);
+    const top = Math.max(rect.top + map.dy, map.clip.top);
+    const right = Math.min(rect.right + map.dx, map.clip.right);
+    const bottom = Math.min(rect.bottom + map.dy, map.clip.bottom);
+    const width = right - left;
+    const height = bottom - top;
+    if (width < 0.5 || height < 0.5) return null;
+    return { left, top, width, height };
+  }
+
+  function nodeDocument(node) {
+    try {
+      return (node && node.ownerDocument) || document;
+    } catch (e) {
+      return document;
     }
   }
 
@@ -282,10 +397,9 @@
   /* Text index                                                         */
   /* ------------------------------------------------------------------ */
 
-  function getBlockElement(element, cache) {
+  function getBlockElement(element, cache, stop) {
     const chain = [];
     let current = element;
-    const stop = document.body || document.documentElement;
     while (current && current !== stop) {
       const cached = cache.get(current);
       if (cached) {
@@ -303,21 +417,14 @@
     return stop;
   }
 
-  function buildIndex() {
-    indexDirty = false;
+  function collectBlocks(doc, blocks) {
+    const root = doc.body || doc.documentElement;
+    if (!root) return;
 
-    const blocks = [];
-    const root = document.body || document.documentElement;
     const blockCache = new Map();
-
-    if (!root) {
-      index = { blocks };
-      return;
-    }
-
     let walker;
     try {
-      walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
           if (node.nodeType === Node.TEXT_NODE) {
             if (!node.nodeValue || !node.nodeValue.length) return NodeFilter.FILTER_REJECT;
@@ -334,7 +441,8 @@
 
           let style;
           try {
-            style = getComputedStyle(el);
+            const view = el.ownerDocument && el.ownerDocument.defaultView;
+            style = view ? view.getComputedStyle(el) : getComputedStyle(el);
           } catch (e) {
             return NodeFilter.FILTER_SKIP;
           }
@@ -347,7 +455,6 @@
         }
       });
     } catch (e) {
-      index = { blocks };
       return;
     }
 
@@ -358,10 +465,10 @@
       const parent = node.parentElement;
       if (!parent) continue;
 
-      const blockEl = getBlockElement(parent, blockCache);
+      const blockEl = getBlockElement(parent, blockCache, root);
       let block = blocks.length ? blocks[blocks.length - 1] : null;
       if (!block || block.el !== blockEl) {
-        block = { el: blockEl, text: '', nodes: [] };
+        block = { el: blockEl, doc, text: '', nodes: [] };
         blocks.push(block);
       }
       block.nodes.push({ node, start: block.text.length, len: text.length });
@@ -370,8 +477,22 @@
       // to match across non-breaking spaces and line breaks.
       block.text += text.replace(/\s/g, ' ');
     }
+  }
 
-    index = { blocks };
+  function buildIndex() {
+    indexDirty = false;
+
+    const blocks = [];
+    const docs = frameDocuments();
+    for (const doc of docs) {
+      try {
+        collectBlocks(doc, blocks);
+      } catch (e) {
+        // A frame that vanished mid-walk is simply skipped.
+      }
+    }
+
+    index = { blocks, docs };
   }
 
   function locateInBlock(block, offset) {
@@ -477,7 +598,8 @@
 
         let range = null;
         try {
-          range = document.createRange();
+          const rangeDoc = block.doc || document;
+          range = rangeDoc.createRange();
           range.setStart(startPos.node, startPos.offset);
           range.setEnd(endPos.node, endPos.offset);
         } catch (e) {
@@ -633,8 +755,11 @@
     if (settings.showContext && result.before) {
       const pre = document.createElement('span');
       pre.className = 'pre';
-      pre.textContent = (result.beforeCut ? '…' : '') + result.before +
+      const preText = document.createElement('span');
+      preText.className = 'pre-text';
+      preText.textContent = (result.beforeCut ? '…' : '') + result.before +
         (result.beforeSpace ? ' ' : '');
+      pre.appendChild(preText);
       snippet.appendChild(pre);
     }
 
@@ -759,63 +884,84 @@
   /* Page highlighting                                                  */
   /* ------------------------------------------------------------------ */
 
-  function refreshAllHighlight() {
-    if (!supportsHighlights) return;
+  function highlightRegistry(doc) {
     try {
-      if (!isOpen || !settings.highlightAll || !results.length) {
-        CSS.highlights.delete(HIGHLIGHT_ALL);
+      const win = doc && doc.defaultView;
+      if (win && win.CSS && win.CSS.highlights) return win.CSS.highlights;
+    } catch (e) {
+      // Ignore.
+    }
+    return null;
+  }
+
+  function deleteHighlight(name) {
+    for (const doc of currentDocs()) {
+      const registry = highlightRegistry(doc);
+      if (!registry) continue;
+      try { registry.delete(name); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function setHighlight(doc, name, ranges, priority) {
+    const registry = highlightRegistry(doc);
+    const win = doc && doc.defaultView;
+    if (!registry || !win || typeof win.Highlight !== 'function') return;
+    try {
+      if (!ranges || !ranges.length) {
+        registry.delete(name);
         return;
       }
-      const highlight = new Highlight();
-      for (const result of results) {
-        if (rangeConnected(result.range)) highlight.add(result.range);
-      }
-      try { highlight.priority = 1; } catch (e) {}
-      CSS.highlights.set(HIGHLIGHT_ALL, highlight);
+      const highlight = new win.Highlight();
+      for (const range of ranges) highlight.add(range);
+      try { highlight.priority = priority; } catch (e) {}
+      registry.set(name, highlight);
     } catch (e) {
-      // Ignore highlight failures.
+      // Ignore.
     }
+  }
+
+  function refreshAllHighlight() {
+    if (!supportsHighlights) return;
+    deleteHighlight(HIGHLIGHT_ALL);
+    if (!isOpen || !settings.highlightAll || !results.length) return;
+
+    const byDoc = new Map();
+    for (const result of results) {
+      if (!rangeConnected(result.range)) continue;
+      const doc = (result.block && result.block.doc) || document;
+      let list = byDoc.get(doc);
+      if (!list) {
+        list = [];
+        byDoc.set(doc, list);
+      }
+      list.push(result.range);
+    }
+    for (const [doc, ranges] of byDoc) setHighlight(doc, HIGHLIGHT_ALL, ranges, 1);
   }
 
   function refreshActiveHighlight() {
     if (!supportsHighlights) return;
-    try {
-      if (activeIndex >= 0 && results[activeIndex] && rangeConnected(results[activeIndex].range)) {
-        const highlight = new Highlight(results[activeIndex].range);
-        try { highlight.priority = 10; } catch (e) {}
-        CSS.highlights.set(HIGHLIGHT_ACTIVE, highlight);
-      } else {
-        CSS.highlights.delete(HIGHLIGHT_ACTIVE);
-      }
-    } catch (e) {
-      // Ignore.
-    }
+    deleteHighlight(HIGHLIGHT_ACTIVE);
+    const result = activeIndex >= 0 ? results[activeIndex] : null;
+    if (!result || !rangeConnected(result.range)) return;
+    setHighlight((result.block && result.block.doc) || document,
+      HIGHLIGHT_ACTIVE, [result.range], 10);
   }
 
   function refreshHoverHighlight() {
     if (!supportsHighlights) return;
-    try {
-      if (hoveredIndex >= 0 && results[hoveredIndex] && rangeConnected(results[hoveredIndex].range)) {
-        const highlight = new Highlight(results[hoveredIndex].range);
-        try { highlight.priority = 100; } catch (e) {}
-        CSS.highlights.set(HIGHLIGHT_HOVER, highlight);
-      } else {
-        CSS.highlights.delete(HIGHLIGHT_HOVER);
-      }
-    } catch (e) {
-      // Ignore.
-    }
+    deleteHighlight(HIGHLIGHT_HOVER);
+    const result = hoveredIndex >= 0 ? results[hoveredIndex] : null;
+    if (!result || !rangeConnected(result.range)) return;
+    setHighlight((result.block && result.block.doc) || document,
+      HIGHLIGHT_HOVER, [result.range], 100);
   }
 
   function clearPageHighlights() {
     if (!supportsHighlights) return;
-    try {
-      CSS.highlights.delete(HIGHLIGHT_ALL);
-      CSS.highlights.delete(HIGHLIGHT_ACTIVE);
-      CSS.highlights.delete(HIGHLIGHT_HOVER);
-    } catch (e) {
-      // Ignore.
-    }
+    deleteHighlight(HIGHLIGHT_ALL);
+    deleteHighlight(HIGHLIGHT_ACTIVE);
+    deleteHighlight(HIGHLIGHT_HOVER);
   }
 
   function ensureOverlay() {
@@ -852,18 +998,21 @@
     } catch (e) {
       return;
     }
+    const doc = nodeDocument(range.startContainer);
     for (const rect of rects) {
       if (rect.width < 0.5 || rect.height < 0.5) continue;
-      if (rect.bottom < 0 || rect.top > window.innerHeight ||
-          rect.right < 0 || rect.left > window.innerWidth) {
+      const mapped = topRect(doc, rect);
+      if (!mapped) continue;
+      if (mapped.top + mapped.height < 0 || mapped.top > window.innerHeight ||
+          mapped.left + mapped.width < 0 || mapped.left > window.innerWidth) {
         continue;
       }
       const box = document.createElement('div');
       box.className = 'box ' + className;
-      box.style.left = rect.left + 'px';
-      box.style.top = rect.top + 'px';
-      box.style.width = rect.width + 'px';
-      box.style.height = rect.height + 'px';
+      box.style.left = mapped.left + 'px';
+      box.style.top = mapped.top + 'px';
+      box.style.width = mapped.width + 'px';
+      box.style.height = mapped.height + 'px';
       overlayRoot.appendChild(box);
     }
   }
@@ -881,9 +1030,10 @@
 
     try {
       const blockEl = result.block && result.block.el;
-      if (blockEl && blockEl.isConnected && blockEl !== document.body) {
-        const rect = blockEl.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0 &&
+      const blockDoc = (result.block && result.block.doc) || document;
+      if (blockEl && blockEl.isConnected && blockEl !== blockDoc.body) {
+        const rect = topRect(blockDoc, blockEl.getBoundingClientRect());
+        if (rect && rect.width > 0 && rect.height > 0 &&
             rect.height < window.innerHeight * 0.8 && rect.width < window.innerWidth * 0.99) {
           const ring = document.createElement('div');
           ring.className = 'ring hover';
@@ -930,10 +1080,18 @@
       return true;
     }
 
+    const doc = nodeDocument(range.startContainer);
     const boxes = [];
     for (const rect of rects) {
       if (rect.width < 0.5 && rect.height < 0.5) continue;
-      boxes.push(rect);
+      const mapped = topRect(doc, rect);
+      if (!mapped) return false;
+      boxes.push({
+        left: mapped.left,
+        right: mapped.left + mapped.width,
+        top: mapped.top,
+        bottom: mapped.top + mapped.height
+      });
     }
     if (!boxes.length) return true;
 
@@ -945,6 +1103,10 @@
         return false;
       }
     }
+
+    // Inside a frame the viewport test already accounts for the frame's own
+    // clipping, so the scrollable-ancestor walk below only runs for the page.
+    if (doc !== document) return true;
 
     // A match can be inside the viewport but still clipped by a scrollable box.
     let union;
@@ -1009,6 +1171,60 @@
   function scrollRangeIntoView(range) {
     if (!rangeConnected(range)) return;
 
+    let smooth = true;
+    try { smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+    // "instant" (not "auto") is what actually skips the animation: "auto" means
+    // "follow the CSS scroll-behavior", and a page can set smooth globally.
+    const smoothMode = settings.smoothScroll === 'always' || settings.smoothScroll === 'never'
+      ? settings.smoothScroll
+      : 'smart';
+    const jumpLimit = window.innerHeight * 2;
+    const animate = (distance) => smooth && smoothMode !== 'never' &&
+      (smoothMode === 'always' || distance <= jumpLimit);
+
+    const doc = nodeDocument(range.startContainer);
+    if (doc !== document) {
+      // Inside a same-origin frame: scroll that frame, then nudge the top page
+      // so the match is not hidden under the panel. The distance that matters
+      // is the one in the top window, not inside the (short) frame.
+      const node = range.startContainer.nodeType === 1
+        ? range.startContainer
+        : range.startContainer.parentElement;
+
+      const vp = visibleViewport();
+      const center = vp.top + (vp.bottom - vp.top) / 2;
+      let before = null;
+      try { before = topRect(doc, range.getBoundingClientRect()); } catch (e) { before = null; }
+      const distance = before ? Math.abs(before.top + before.height / 2 - center) : Infinity;
+      const behavior = animate(distance) ? 'smooth' : 'instant';
+
+      if (node && typeof node.scrollIntoView === 'function') {
+        try {
+          node.scrollIntoView({ block: 'center', inline: 'nearest', behavior });
+        } catch (e) {
+          try { node.scrollIntoView(); } catch (e2) { /* ignore */ }
+        }
+      }
+
+      let after = null;
+      try { after = topRect(doc, range.getBoundingClientRect()); } catch (e) { after = null; }
+      if (!after) return;
+      const overflow = after.top + after.height - vp.bottom;
+      const under = vp.top - after.top;
+      let delta = 0;
+      if (overflow > 0) delta = overflow + 16;
+      else if (under > 0) delta = -(under + 16);
+      if (!delta) return;
+
+      const nudgeBehavior = animate(delta) ? 'smooth' : 'instant';
+      try {
+        window.scrollBy({ top: delta, behavior: nudgeBehavior });
+      } catch (e) {
+        window.scrollBy(0, delta);
+      }
+      return;
+    }
+
     const vp = visibleViewport();
     let rect;
     try {
@@ -1037,10 +1253,6 @@
       element = element.parentElement;
     }
 
-    let smooth = true;
-    try { smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-    const behavior = smooth ? 'smooth' : 'auto';
-
     const centerY = vp.top + (vp.bottom - vp.top) / 2;
     const centerX = vp.left + (vp.right - vp.left) / 2;
     let top = window.scrollY + rect.top + rect.height / 2 - centerY;
@@ -1050,10 +1262,18 @@
       left = window.scrollX + rect.left + rect.width / 2 - centerX;
     }
 
+    top = Math.max(0, top);
+    left = Math.max(0, left);
+
+    // A smooth scroll across many screens takes a second or more, which feels
+    // broken on long pages, so only nearby jumps are animated.
+    const distance = Math.abs(top - window.scrollY);
+    const behavior = animate(distance) ? 'smooth' : 'instant';
+
     try {
-      window.scrollTo({ top: Math.max(0, top), left: Math.max(0, left), behavior });
+      window.scrollTo({ top, left, behavior });
     } catch (e) {
-      window.scrollTo(Math.max(0, left), Math.max(0, top));
+      window.scrollTo(left, top);
     }
   }
 
@@ -1204,6 +1424,9 @@
       for (const block of index.blocks) {
         const el = block.el;
         if (!el || !el.isConnected) continue;
+        // The map only has room for the top document; frame matches are still
+        // reachable from the result list.
+        if (block.doc && block.doc !== document) continue;
         let info = infoByEl.get(el);
         if (info) continue;
         let rect;
@@ -1228,6 +1451,7 @@
       const result = results[i];
       const block = result.block;
       if (!block || !block.el) continue;
+      if (block.doc && block.doc !== document) continue;
       let info = infoByEl.get(block.el);
       if (!info) {
         let rect;
@@ -2053,6 +2277,19 @@
   function readPageSelection() {
     try {
       if (shadow && shadow.activeElement) return '';
+      const active = document.activeElement;
+      if (active && (active.tagName === 'IFRAME' || active.tagName === 'FRAME')) {
+        try {
+          const inner = active.contentWindow;
+          const innerSelection = inner && inner.getSelection();
+          if (innerSelection && !innerSelection.isCollapsed && innerSelection.rangeCount) {
+            const innerText = displayText(innerSelection.toString()).trim();
+            if (innerText && innerText.length <= 200) return innerText;
+          }
+        } catch (e) {
+          // Cross-origin frame: fall through to the top document.
+        }
+      }
       const selection = window.getSelection();
       if (!selection || selection.isCollapsed || selection.rangeCount === 0) return '';
       let text = selection.toString();
@@ -2094,6 +2331,24 @@
     return false;
   }
 
+  function syncFrameObservers() {
+    if (!mutationObserver) return;
+    const docs = frameDocuments();
+    for (const doc of docs) {
+      if (!doc || doc === document || observedDocs.has(doc)) continue;
+      try {
+        mutationObserver.observe(doc.documentElement, {
+          childList: true,
+          subtree: true,
+          characterData: true
+        });
+        observedDocs.add(doc);
+      } catch (e) {
+        // Ignore frames the browser will not let us observe.
+      }
+    }
+  }
+
   function startMutationObserver() {
     if (mutationObserver) return;
     mutationObserver = new MutationObserver((records) => {
@@ -2121,6 +2376,7 @@
       if (!relevant) return;
 
       indexDirty = true;
+      syncFrameObservers();
       if (mutationTimer) clearTimeout(mutationTimer);
       mutationTimer = setTimeout(() => {
         mutationTimer = 0;
@@ -2140,6 +2396,7 @@
     } catch (e) {
       mutationObserver = null;
     }
+    syncFrameObservers();
   }
 
   function stopMutationObserver() {
@@ -2147,6 +2404,7 @@
       mutationObserver.disconnect();
       mutationObserver = null;
     }
+    observedDocs.clear();
     if (mutationTimer) {
       clearTimeout(mutationTimer);
       mutationTimer = 0;
@@ -2768,16 +3026,33 @@
     .snippet {
       flex: 1 1 auto;
       min-width: 0;
+      display: flex;
+      align-items: center;
       overflow: hidden;
-      text-overflow: ellipsis;
       white-space: pre;
     }
 
     .pre, .post {
       color: var(--fg-dim);
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* The part before the match is clipped from the left: the words closest to
+       the match are the useful ones, and the match itself must stay visible. */
+    .pre {
+      direction: rtl;
+    }
+
+    .pre-text {
+      direction: ltr;
+      unicode-bidi: embed;
     }
 
     .m {
+      flex: none;
       background: var(--match-bg);
       color: var(--match-fg);
       border-radius: 2px;

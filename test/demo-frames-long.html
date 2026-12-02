@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Find All – dlouhá stránka s rámci</title>
+<style>
+  /* Deliberately hostile: a smooth page must not slow our long jumps down. */
+  html { scroll-behavior: smooth; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; margin: 24px; color: #1a1c1f; }
+  iframe { display: block; width: 900px; height: 500px; border: 1px solid #ccd2d9; border-radius: 8px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+  <h1>Dlouhá stránka s rámci</h1>
+  <p>Hledaná fráze nahoře, aby seznam začínal v hlavním dokumentu.</p>
+  <script>
+    for (let i = 0; i < 12; i++) {
+      const frame = document.createElement('iframe');
+      frame.src = 'demo-frames-long-inner.html';
+      frame.title = 'Rámec ' + (i + 1);
+      document.body.appendChild(frame);
+    }
+  </script>
+</body>
+</html>
