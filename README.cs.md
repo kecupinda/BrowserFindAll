@@ -136,7 +136,8 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 2. Hledaný výraz se hledá jako regulární výraz (s volitelnou case-insensitive variantou,
    celými slovy nebo uživatelským regexem).
 3. Zvýraznění na stránce používá **CSS Custom Highlight API** (`::highlight`), takže
-   se nijak nemění DOM stránky a stránka se nerozbije.
+   se nepřepisuje text stránky a stránka se nerozbije. Rozšíření do stránky vkládá jen
+   vlastní prvek panelu (a u horního/dolního panelu neviditelný spacer).
 4. Panel je izolovaný ve **shadow DOM**, takže jej neovlivňují styly stránky.
 5. Při otevření panelu dole/nahoře se do dokumentu vloží neviditelný spacer, aby se
    i poslední výskyt na stránce dal odscrollovat nad panel (jinak by zůstal pod ním).
@@ -159,7 +160,8 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
   screenshot stránky. Nezobrazuje obrázky ani přesné rozložení grafiky.
 - Ve starších Firefoxech bez CSS Custom Highlight API (před verzí 140) funguje
   zvýraznění při najetí a kliknutí přes překryvné rámečky, ale trvalé žluté
-  zvýraznění všech výskytů se nezobrazí.
+  zvýraznění všech výskytů se nezobrazí a přepínač „vše“ je vypnutý s vysvětlující
+  bublinou.
 - Na stránkách, které samy obsluhují `Ctrl+F` (např. Google Docs), může být vhodné
   převzetí `Ctrl+F` vypnout v nastavení.
 

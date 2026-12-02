@@ -61,11 +61,6 @@ try {
       sendToTopFrame(sender && sender.tab ? sender.tab.id : null, { type: 'FINDALL_OPEN' });
       return false;
     }
-    if (message.type === 'FINDALL_CLOSE_REQUEST') {
-      // Escape inside a sub-frame dismisses the panel that lives in the top frame.
-      sendToTopFrame(sender && sender.tab ? sender.tab.id : null, { type: 'FINDALL_CLOSE' });
-      return false;
-    }
     if (message.type === 'FINDALL_OPEN_OPTIONS') {
       try {
         api.runtime.openOptionsPage();

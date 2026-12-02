@@ -85,6 +85,8 @@
 
   let settings = Object.assign({}, DEFAULTS);
   let settingsPromise = null;
+  let settingsReady = false;
+  let pendingOpen = null;
 
   let host = null;
   let shadow = null;
@@ -127,6 +129,7 @@
   let minimapLayoutTimer = 0;
   let minimapDrag = null;
   let minimapDragged = false;
+  let highlightDocs = new Map();
   let minimapSyncTimer = 0;
 
   /* ------------------------------------------------------------------ */
@@ -336,6 +339,7 @@
           settings = Object.assign({}, DEFAULTS);
         }
       }
+      settingsReady = true;
       return settings;
     })();
     return settingsPromise;
@@ -484,7 +488,20 @@
 
     const blocks = [];
     const docs = frameDocuments();
+
+    // Results should follow the page, not the DOM order of the iframe tags:
+    // sort documents by where their frame sits in the top window.
+    const offsets = new Map();
     for (const doc of docs) {
+      const map = docToTop(doc);
+      offsets.set(doc, map ? map.dy : 0);
+    }
+    const ordered = docs.slice().sort((a, b) => {
+      const diff = (offsets.get(a) || 0) - (offsets.get(b) || 0);
+      return diff !== 0 ? diff : docs.indexOf(a) - docs.indexOf(b);
+    });
+
+    for (const doc of ordered) {
       try {
         collectBlocks(doc, blocks);
       } catch (e) {
@@ -492,7 +509,7 @@
       }
     }
 
-    index = { blocks, docs };
+    index = { blocks, docs: ordered };
   }
 
   function locateInBlock(block, offset) {
@@ -533,6 +550,27 @@
     if (unicode) flags += 'u';
 
     return new RegExp(source, flags);
+  }
+
+  // True when the match limit cut the list short, i.e. another match exists.
+  function hasMoreMatches(regex, block, blockIndex) {
+    try {
+      if (regex.exec(block.text) !== null) return true;
+    } catch (e) {
+      return true;
+    }
+    const blocks = (index && index.blocks) || [];
+    for (let i = blockIndex + 1; i < blocks.length; i++) {
+      const next = blocks[i];
+      if (!next.text) continue;
+      regex.lastIndex = 0;
+      try {
+        if (regex.exec(next.text) !== null) return true;
+      } catch (e) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function runSearch(text, options) {
@@ -629,7 +667,7 @@
         });
 
         if (found.length >= limit) {
-          truncated = true;
+          truncated = hasMoreMatches(regex, block, blockIndex);
           break outer;
         }
       }
@@ -741,6 +779,7 @@
     const row = document.createElement('div');
     row.className = 'row' + (position === activeIndex ? ' active' : '');
     row.dataset.i = String(position);
+    row.id = HOST_ID + '-row-' + position;
     row.style.top = (position * ROW_HEIGHT) + 'px';
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', position === activeIndex ? 'true' : 'false');
@@ -828,6 +867,15 @@
       row.classList.toggle('active', isActive);
       row.setAttribute('aria-selected', isActive ? 'true' : 'false');
     }
+    try {
+      if (activeIndex >= 0) {
+        els.results.setAttribute('aria-activedescendant', HOST_ID + '-row-' + activeIndex);
+      } else {
+        els.results.removeAttribute('aria-activedescendant');
+      }
+    } catch (e) {
+      // Ignore.
+    }
   }
 
   function step(delta) {
@@ -895,9 +943,15 @@
   }
 
   function deleteHighlight(name) {
+    // Keep the registry itself, not just the document: a frame that was removed
+    // from the page loses defaultView, yet its highlights must still be cleared.
+    const registries = new Set();
     for (const doc of currentDocs()) {
       const registry = highlightRegistry(doc);
-      if (!registry) continue;
+      if (registry) registries.add(registry);
+    }
+    for (const registry of highlightDocs.values()) registries.add(registry);
+    for (const registry of registries) {
       try { registry.delete(name); } catch (e) { /* ignore */ }
     }
   }
@@ -906,6 +960,7 @@
     const registry = highlightRegistry(doc);
     const win = doc && doc.defaultView;
     if (!registry || !win || typeof win.Highlight !== 'function') return;
+    highlightDocs.set(doc, registry);
     try {
       if (!ranges || !ranges.length) {
         registry.delete(name);
@@ -962,6 +1017,7 @@
     deleteHighlight(HIGHLIGHT_ALL);
     deleteHighlight(HIGHLIGHT_ACTIVE);
     deleteHighlight(HIGHLIGHT_HOVER);
+    highlightDocs.clear();
   }
 
   function ensureOverlay() {
@@ -1106,7 +1162,11 @@
 
     // Inside a frame the viewport test already accounts for the frame's own
     // clipping, so the scrollable-ancestor walk below only runs for the page.
-    if (doc !== document) return true;
+    if (doc !== document) {
+      return !isUnderPanel(boxes);
+    }
+
+    if (isUnderPanel(boxes)) return false;
 
     // A match can be inside the viewport but still clipped by a scrollable box.
     let union;
@@ -1212,8 +1272,25 @@
       const overflow = after.top + after.height - vp.bottom;
       const under = vp.top - after.top;
       let delta = 0;
-      if (overflow > 0) delta = overflow + 16;
-      else if (under > 0) delta = -(under + 16);
+
+      // A floating panel sits mid-window; make sure the match is not parked
+      // behind it.
+      const panel = panelViewportRect();
+      const overlapsPanel = panel &&
+        after.top < panel.bottom + 8 && after.top + after.height > panel.top - 8 &&
+        after.left < panel.right && after.left + after.width > panel.left;
+      if (overlapsPanel) {
+        const roomAbove = panel.top - vp.top;
+        const roomBelow = vp.bottom - panel.bottom;
+        const targetTop = roomAbove >= roomBelow
+          ? panel.top - after.height - 16
+          : panel.bottom + 16;
+        delta = after.top - targetTop;
+      } else if (overflow > 0) {
+        delta = overflow + 16;
+      } else if (under > 0) {
+        delta = -(under + 16);
+      }
       if (!delta) return;
 
       const nudgeBehavior = animate(delta) ? 'smooth' : 'instant';
@@ -1262,6 +1339,20 @@
       left = window.scrollX + rect.left + rect.width / 2 - centerX;
     }
 
+    // Do not centre the match behind a floating panel.
+    const panel = panelViewportRect();
+    if (panel && rect.left < panel.right && rect.left + rect.width > panel.left) {
+      const landingTop = rect.top - (top - window.scrollY);
+      if (landingTop + rect.height > panel.top - 8 && landingTop < panel.bottom + 8) {
+        const roomAbove = panel.top - vp.top;
+        const roomBelow = vp.bottom - panel.bottom;
+        const desiredTop = roomAbove >= roomBelow
+          ? panel.top - 16 - rect.height
+          : panel.bottom + 16;
+        top = window.scrollY + rect.top - desiredTop;
+      }
+    }
+
     top = Math.max(0, top);
     left = Math.max(0, left);
 
@@ -1275,6 +1366,31 @@
     } catch (e) {
       window.scrollTo(left, top);
     }
+  }
+
+  function panelViewportRect() {
+    if (!isOpen || !host) return null;
+    try {
+      const rect = host.getBoundingClientRect();
+      if (!rect || rect.width < 2 || rect.height < 2) return null;
+      return rect;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isUnderPanel(boxes) {
+    const panel = panelViewportRect();
+    if (!panel) return false;
+    for (const box of boxes) {
+      const right = box.right !== undefined ? box.right : box.left + box.width;
+      const bottom = box.bottom !== undefined ? box.bottom : box.top + box.height;
+      if (box.left < panel.right && right > panel.left &&
+          box.top < panel.bottom && bottom > panel.top) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function visibleViewport() {
@@ -1646,6 +1762,11 @@
     const dragged = minimapDrag.dragging;
     cancelMinimapDrag();
     minimapDragged = dragged;
+    if (dragged) {
+      // The click that follows this pointerup must be swallowed, but the flag
+      // must not survive and eat the next real click on the map.
+      setTimeout(() => { minimapDragged = false; }, 0);
+    }
   }
 
   function handleMinimapClick(event) {
@@ -1752,6 +1873,16 @@
     };
 
     localizePanel();
+
+    if (!supportsHighlights) {
+      const allToggle = els.toggles.find((btn) => btn.dataset.setting === 'highlightAll');
+      if (allToggle) {
+        allToggle.disabled = true;
+        allToggle.setAttribute('aria-disabled', 'true');
+        allToggle.title = t('highlightUnsupported');
+      }
+    }
+
     bindPanelEvents();
     bindResizer();
     bindFloatingDrag();
@@ -1819,6 +1950,26 @@
 
     panelRoot.addEventListener('keyup', (event) => {
       event.stopPropagation();
+    });
+
+    els.results.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      const key = event.key;
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        if (!results.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        step(key === 'ArrowDown' ? 1 : -1);
+      } else if (key === 'Enter') {
+        if (!results.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (activeIndex >= 0) activate(activeIndex);
+      } else if (key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closePanel();
+      }
     });
 
     els.prev.addEventListener('click', () => step(-1));
@@ -1959,7 +2110,9 @@
         window.removeEventListener('pointercancel', onUp, true);
         if (current > 0) {
           if (position === 'floating') {
-            persistKeys(['floatWidth', 'floatHeight']);
+            settings.floatX = Math.round(host.getBoundingClientRect().left);
+            settings.floatY = Math.round(host.getBoundingClientRect().top);
+            persistKeys(['floatWidth', 'floatHeight', 'floatX', 'floatY']);
           } else {
             persistKeys([position === 'bottom' || position === 'top' ? 'height' : 'width']);
           }
@@ -2083,6 +2236,9 @@
     updatePageSpacer();
     scheduleMinimapLayout();
     scheduleMinimapViewport();
+    // The list is virtualised: growing the panel (or switching to a taller
+    // dock) exposes rows that were never rendered until the next scroll.
+    if (isOpen && els && els.results) renderRows();
   }
 
   /*
@@ -2131,10 +2287,12 @@
     pageSpacer.style.setProperty('height', height + 'px', 'important');
     pageSpacer.style.setProperty('min-height', height + 'px', 'important');
 
-    const parent = document.documentElement;
+    const body = document.body;
+    const parent = body || document.documentElement;
     if (position === 'top') {
-      if (pageSpacer.parentNode !== parent || pageSpacer.nextSibling !== document.body) {
-        parent.insertBefore(pageSpacer, document.body);
+      if (!body) return;
+      if (pageSpacer.parentNode !== body || pageSpacer !== body.firstChild) {
+        body.insertBefore(pageSpacer, body.firstChild);
       }
     } else if (pageSpacer.parentNode !== parent || pageSpacer.nextSibling) {
       parent.appendChild(pageSpacer);
@@ -2196,6 +2354,20 @@
   }
 
   function openPanel(forcedQuery) {
+    if (!settingsReady) {
+      // The stored settings load asynchronously. Opening with the defaults
+      // would use the wrong toggles and prefill, so open once, after they load.
+      if (pendingOpen === null) {
+        pendingOpen = typeof forcedQuery === 'string' ? forcedQuery : '';
+        ensureSettings().then(() => {
+          const queued = pendingOpen;
+          pendingOpen = null;
+          if (!isOpen) openPanel(queued === '' ? undefined : queued);
+        });
+      }
+      return;
+    }
+
     ensureMounted();
     const wasOpen = isOpen;
 
@@ -2247,6 +2419,11 @@
     stopMutationObserver();
     clearOverlay();
     clearPageHighlights();
+    // The index and the result ranges keep whole documents alive; drop them so
+    // long-lived tabs do not grow while the panel is closed.
+    index = null;
+    indexDirty = true;
+    results = [];
     hoveredIndex = -1;
     if (flashTimer) {
       clearTimeout(flashTimer);
@@ -2331,17 +2508,39 @@
     return false;
   }
 
+  const MUTATION_OPTIONS = Object.freeze({ childList: true, subtree: true, characterData: true });
+  let mutationBursts = 0;
+  let lastMutationAt = 0;
+
   function syncFrameObservers() {
     if (!mutationObserver) return;
-    const docs = frameDocuments();
-    for (const doc of docs) {
-      if (!doc || doc === document || observedDocs.has(doc)) continue;
+    const docs = frameDocuments().filter((doc) => doc && doc !== document);
+
+    // Drop observers for frames that are gone, otherwise long-lived tabs keep
+    // watching detached documents.
+    let stale = false;
+    for (const doc of observedDocs) {
+      if (doc === document) continue;
+      if (!docs.includes(doc)) {
+        stale = true;
+        break;
+      }
+    }
+    if (stale) {
+      try { mutationObserver.disconnect(); } catch (e) { /* ignore */ }
+      observedDocs.clear();
       try {
-        mutationObserver.observe(doc.documentElement, {
-          childList: true,
-          subtree: true,
-          characterData: true
-        });
+        mutationObserver.observe(document.documentElement, MUTATION_OPTIONS);
+        observedDocs.add(document);
+      } catch (e) {
+        // Ignore.
+      }
+    }
+
+    for (const doc of docs) {
+      if (observedDocs.has(doc)) continue;
+      try {
+        mutationObserver.observe(doc.documentElement, MUTATION_OPTIONS);
         observedDocs.add(doc);
       } catch (e) {
         // Ignore frames the browser will not let us observe.
@@ -2376,6 +2575,14 @@
       if (!relevant) return;
 
       indexDirty = true;
+
+      // Busy pages (ads, tickers, chat) can fire mutation batches continuously;
+      // back off instead of rebuilding the whole index every 600 ms.
+      const now = Date.now();
+      mutationBursts = now - lastMutationAt < 2000 ? mutationBursts + 1 : 0;
+      lastMutationAt = now;
+      const delay = mutationBursts > 3 ? MUTATION_DELAY * 3 : MUTATION_DELAY;
+
       syncFrameObservers();
       if (mutationTimer) clearTimeout(mutationTimer);
       mutationTimer = setTimeout(() => {
@@ -2385,14 +2592,11 @@
         if (text && text.trim() && !matcherError) {
           runSearch(text, { keepActive: true, keepScroll: true });
         }
-      }, MUTATION_DELAY);
+      }, delay);
     });
     try {
-      mutationObserver.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        characterData: true
-      });
+      mutationObserver.observe(document.documentElement, MUTATION_OPTIONS);
+      observedDocs.add(document);
     } catch (e) {
       mutationObserver = null;
     }
@@ -3166,7 +3370,7 @@
     }
 
     .resizer:hover {
-      background: color-mix(in srgb, var(--accent) 30%, transparent);
+      background: rgba(80, 150, 230, 0.32);
     }
 
     .resizer::after {
@@ -3411,6 +3615,17 @@
       } else if (message.type === 'FINDALL_CLOSE') {
         closePanel();
       }
+    });
+  } catch (e) {
+    // Ignore.
+  }
+
+  try {
+    window.addEventListener('message', (event) => {
+      if (event.source === window) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object' || data.type !== 'FINDALL_CLOSE_REQUEST') return;
+      if (isOpen) closePanel();
     });
   } catch (e) {
     // Ignore.

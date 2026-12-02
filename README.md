@@ -132,8 +132,9 @@ The settings open from the icon in the panel or from the extension menu.
    across several elements is still found.
 2. The query is matched as a regular expression (optionally case-insensitive, whole words
    only or a user-supplied regex).
-3. Page highlighting uses the **CSS Custom Highlight API** (`::highlight`), so the page DOM
-   is never modified and the page cannot break.
+3. Page highlighting uses the **CSS Custom Highlight API** (`::highlight`), so the page
+   text is never rewritten and the page cannot break. The extension only adds its own
+   panel element (and, for top/bottom docks, a hidden spacer).
 4. The panel lives in a **shadow DOM**, so page styles do not affect it.
 5. When the panel opens at the bottom/top, an invisible spacer is inserted into the
    document so that even the last match can be scrolled above the panel instead of
@@ -157,7 +158,7 @@ The settings open from the icon in the panel or from the extension menu.
   screenshot. It does not show images or the exact graphic layout.
 - In older Firefox versions without the CSS Custom Highlight API (before 140) hover and
   click highlighting works through overlay boxes, but the persistent yellow highlight of
-  all matches is not shown.
+  all matches is not shown and the “all” toggle is disabled with a tooltip.
 - On pages that handle `Ctrl+F` themselves (e.g. Google Docs) it may be better to turn
   the `Ctrl+F` takeover off in the settings.
 

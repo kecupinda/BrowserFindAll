@@ -39,6 +39,8 @@
   "countTotal": { "message": "Počet výskytů: $1" },
   "countLimit": { "message": " (zobrazen limit)" },
   "charsUnit": { "message": "$1 znaků" },
+  "charsUnitOne": { "message": "$1 znak" },
+  "charsUnitFew": { "message": "$1 znaky" },
 
   "optionsTitle": { "message": "Find All – nastavení" },
   "optionsSubtitle": { "message": "Panel hledání na stránce – nastavení" },
@@ -59,6 +61,7 @@
   "smoothAlways": { "message": "Vždy" },
   "smoothNever": { "message": "Nikdy" },
   "smoothScrollHint": { "message": "Jak se panel přesouvá na výsledek. U dlouhých skoků je plynulá animace pomalá." },
+  "highlightUnsupported": { "message": "Zvýrazňování na stránce vyžaduje Firefox 140 nebo novější." },
   "sectionSearch": { "message": "Hledání" },
   "contextCharsLabel": { "message": "Délka kontextu" },
   "contextCharsHint": { "message": "Kolik znaků před a za nalezenou frází se zobrazí v seznamu výsledků." },

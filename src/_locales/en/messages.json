@@ -39,6 +39,8 @@
   "countTotal": { "message": "Matches: $1" },
   "countLimit": { "message": " (limit shown)" },
   "charsUnit": { "message": "$1 characters" },
+  "charsUnitOne": { "message": "$1 character" },
+  "charsUnitFew": { "message": "$1 characters" },
 
   "optionsTitle": { "message": "Find All – settings" },
   "optionsSubtitle": { "message": "In-page search panel – settings" },
@@ -59,6 +61,7 @@
   "smoothAlways": { "message": "Always" },
   "smoothNever": { "message": "Never" },
   "smoothScrollHint": { "message": "How the panel moves to a result. On long jumps the animation feels slow." },
+  "highlightUnsupported": { "message": "Page highlighting needs Firefox 140 or newer." },
   "sectionSearch": { "message": "Search" },
   "contextCharsLabel": { "message": "Context length" },
   "contextCharsHint": { "message": "How many characters before and after a match are shown in the results." },

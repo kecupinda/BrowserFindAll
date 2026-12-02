@@ -276,7 +276,7 @@ output {
   margin-bottom: 8px;
   border: 1px solid var(--card-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--card) 70%, var(--bg));
+  background: rgba(127, 140, 155, 0.12);
   cursor: pointer;
 }
 

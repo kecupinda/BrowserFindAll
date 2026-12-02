@@ -36,8 +36,8 @@ available, the extension falls back to local storage in the browser profile.
 To find matches, the extension reads the visible text of the page in the active tab. That
 text is used only to build a local index of the matches for the phrase you typed. It is
 never stored, never sent anywhere and disappears when the page is closed or the panel is
-dismissed. Highlighting is done with the CSS Custom Highlight API and does not modify the
-page.
+dismissed. Highlighting is done with the CSS Custom Highlight API, which does not modify the
+page content; the extension only adds its own panel element to the page.
 
 ## Permissions and why they are needed
 

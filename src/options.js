@@ -93,12 +93,27 @@
     }
   }
 
+  function applyPlatformHints() {
+    // The commands API uses MacCtrl on macOS; show ⌘ in the shortcut table.
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
+    if (!isMac) return;
+    for (const kbd of document.querySelectorAll('.keys kbd, .hint kbd')) {
+      if (kbd.textContent === 'Ctrl') kbd.textContent = '⌘';
+    }
+  }
+
   function formatPixels(value) {
     return String(value) + ' px';
   }
 
   function formatChars(value) {
-    return t('charsUnit', [String(value)]);
+    const count = Number(value) || 0;
+    if (locale !== 'cs') {
+      return count === 1 ? t('charsUnitOne', [String(count)]) : t('charsUnit', [String(count)]);
+    }
+    if (count === 1) return t('charsUnitOne', [String(count)]);
+    if (count >= 2 && count <= 4) return t('charsUnitFew', [String(count)]);
+    return t('charsUnit', [String(count)]);
   }
 
   function setStatus(text) {
@@ -322,6 +337,7 @@
   }
 
   applyTranslations();
+  applyPlatformHints();
 
   (async () => {
     try {

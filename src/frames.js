@@ -39,9 +39,10 @@
     if (event.isComposing) return;
     if (event.key === 'Escape' && !event.altKey && !event.ctrlKey && !event.metaKey) {
       // The panel lives in the top frame; let Escape in a sub-frame dismiss it.
-      // The key is not cancelled, so the page keeps its own Escape behaviour.
+      // postMessage keeps this out of the background service worker, and the
+      // key is not cancelled so the page keeps its own Escape behaviour.
       try {
-        api.runtime.sendMessage({ type: 'FINDALL_CLOSE_REQUEST' });
+        window.top.postMessage({ type: 'FINDALL_CLOSE_REQUEST' }, '*');
       } catch (e) {
         // Ignore.
       }
