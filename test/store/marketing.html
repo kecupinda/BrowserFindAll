@@ -41,7 +41,25 @@
     width: 820px;
     background:
       radial-gradient(560px 430px at 20% 20%, rgba(45, 140, 180, 0.20), transparent 70%),
-      #05080d;
+      linear-gradient(90deg,
+        #05080d 0%,
+        #05080d 95%,
+        rgba(5, 8, 13, 0.45) 98%,
+        rgba(5, 8, 13, 0) 100%);
+  }
+
+  .shade-left::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 96px;
+    backdrop-filter: blur(9px);
+    -webkit-backdrop-filter: blur(9px);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%, #000 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 45%, #000 100%);
+    pointer-events: none;
   }
 
   .caption {
