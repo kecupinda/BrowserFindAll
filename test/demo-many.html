@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Find All – mnoho výskytů</title>
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; margin: 24px; color: #1a1c1f; }
+  p { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+  <h1>Stránka s mnoha výskyty</h1>
+  <script>
+    // 101 matches: one more than the minimum match limit, so the "+" suffix can
+    // be tested both when the list is cut and when it fits exactly.
+    for (let i = 1; i <= 101; i++) {
+      const p = document.createElement('p');
+      p.textContent = 'Odstavec ' + i + ': hledaná fráze na řádku číslo ' + i + '.';
+      document.body.appendChild(p);
+    }
+  </script>
+</body>
+</html>

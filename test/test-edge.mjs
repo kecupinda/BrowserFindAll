@@ -1079,6 +1079,23 @@ async function main() {
     check('hover overlay for a frame match lands inside the frame',
       hoverBoxes.count > 0 && hoverBoxes.outside === 0, hoverBoxes);
 
+    // --- removing a frame must not leave highlights behind ---------------
+    await pageEval(`(() => {
+      window.__innerWin = document.getElementById('inner').contentWindow;
+      document.getElementById('inner').remove();
+    })()`);
+    await sleep(1000);
+    await pageEval(`document.getElementById('findall-panel-host').shadowRoot.getElementById('query')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }))`);
+    await sleep(400);
+    const staleHighlights = await pageEval(`(() => {
+      const win = window.__innerWin;
+      const reg = win && win.CSS && win.CSS.highlights;
+      return reg ? reg.size : -1;
+    })()`);
+    check('closing the panel clears highlights in a frame that was removed',
+      staleHighlights === 0, staleHighlights);
+
     // --- a long page of stacked iframes must jump instantly --------------
     await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-frames-long.html' });
     await sleep(1800);
@@ -1132,6 +1149,133 @@ async function main() {
 
     await extEval(`chrome.storage.sync.set({ smoothScroll: 'smart' })`, true);
     await sleep(250);
+
+    // --- many matches: virtualised rows, limits, invalid regex, keyboard --
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-many.html' });
+    await sleep(1200);
+    await refreshExtensionContext();
+    await extEval(`chrome.storage.sync.set({
+      position: 'bottom', height: 300, showMinimap: false, maxMatches: 5000,
+      smoothScroll: 'smart', regex: false, caseSensitive: false, wholeWord: false
+    })`, true);
+    await sleep(300);
+
+    await key('f', 'KeyF', 2);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    });
+    await setQuery('hledaná fráze');
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '101' ? s : null;
+    }, 8000);
+
+    const rowPresent = (index) => pageEval(`(() => !!document.getElementById('findall-panel-host')
+      .shadowRoot.querySelector('.row[data-i="${index}"]'))()`);
+    check('small panel does not render rows that are out of view',
+      (await rowPresent(25)) === false);
+
+    await extEval(`chrome.storage.sync.set({ height: 800 })`, true);
+    const grew = await waitUntil(async () => (await rowPresent(25)) === true, 6000);
+    check('growing the panel renders the newly visible rows', grew === true, grew);
+    await extEval(`chrome.storage.sync.set({ height: 300 })`, true);
+    await sleep(300);
+
+    await extEval(`chrome.storage.sync.set({ maxMatches: 100 })`, true);
+    const capped = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '100+' ? s : null;
+    }, 8000);
+    check('a truncated list shows the plus suffix',
+      !!capped && capped.count === '100+', capped && capped.count);
+
+    await extEval(`chrome.storage.sync.set({ maxMatches: 101 })`, true);
+    const exact = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '101' ? s : null;
+    }, 8000);
+    check('hitting the limit exactly does not fake a plus',
+      !!exact && exact.count === '101', exact && exact.count);
+    await extEval(`chrome.storage.sync.set({ maxMatches: 5000 })`, true);
+
+    await extEval(`chrome.storage.sync.set({ regex: true })`, true);
+    await sleep(300);
+    await setQuery('(');
+    const invalid = await waitUntil(async () => {
+      const s = await pageEval(`(() => {
+        const root = document.getElementById('findall-panel-host').shadowRoot;
+        return {
+          count: root.getElementById('count').textContent,
+          invalid: root.querySelector('.field').classList.contains('invalid'),
+          empty: root.getElementById('empty').hidden === false
+        };
+      })()`);
+      return s.invalid ? s : null;
+    }, 6000);
+    check('an invalid regex is reported instead of silently failing',
+      !!invalid && invalid.invalid && invalid.count === '!' && invalid.empty, invalid);
+    await extEval(`chrome.storage.sync.set({ regex: false })`, true);
+    await sleep(250);
+
+    const keyboard = await (async () => {
+      await setQuery('hledaná fráze');
+      await waitUntil(async () => {
+        const s = await getState();
+        return s.count === '101' ? s : null;
+      }, 8000);
+      await pageEval(`(() => {
+        const root = document.getElementById('findall-panel-host').shadowRoot;
+        const list = root.getElementById('results');
+        list.focus();
+        list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true }));
+      })()`);
+      await sleep(300);
+      return pageEval(`(() => {
+        const root = document.getElementById('findall-panel-host').shadowRoot;
+        const list = root.getElementById('results');
+        const active = list.getAttribute('aria-activedescendant');
+        return { active, hasRow: !!(active && root.getElementById(active)) };
+      })()`);
+    })();
+    check('arrow keys move the selection while the list has focus',
+      keyboard.hasRow === true, keyboard);
+
+    // --- floating panel must not hide the match it scrolls to ------------
+    await extEval(`chrome.storage.sync.set({
+      position: 'floating', floatX: 380, floatY: 220, floatWidth: 500, floatHeight: 300
+    })`, true);
+    await sleep(400);
+    await pageEval(`window.scrollTo({ top: 0, behavior: 'instant' })`);
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const list = root.getElementById('results');
+      list.scrollTop = 40 * 26;
+      list.dispatchEvent(new Event('scroll'));
+    })()`);
+    await sleep(250);
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="40"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await sleep(700);
+    const behindPanel = await pageEval(`(() => {
+      const panel = document.getElementById('findall-panel-host').getBoundingClientRect();
+      const active = CSS.highlights.get('findall-active');
+      const range = active ? [...active][0] : null;
+      if (!range) return { ok: false, reason: 'no-active' };
+      const r = range.getBoundingClientRect();
+      const hit = r.left < panel.right && r.right > panel.left &&
+        r.top < panel.bottom && r.bottom > panel.top;
+      return { ok: !hit, rect: { top: Math.round(r.top), bottom: Math.round(r.bottom) },
+        panel: { top: Math.round(panel.top), bottom: Math.round(panel.bottom) } };
+    })()`);
+    check('a floating panel does not cover the match it scrolled to',
+      behindPanel.ok === true, behindPanel);
+    await extEval(`chrome.storage.sync.set({
+      position: 'right', width: 460, height: 300, floatX: null, floatY: null
+    })`, true);
+    await sleep(300);
 
     // --- options page ---------------------------------------------------
     await extEval(`chrome.storage.sync.set({ showMinimap: true, centerContent: true })`, true);
