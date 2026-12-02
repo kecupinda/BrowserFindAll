@@ -36,7 +36,18 @@
   }
 
   function onKeyDown(event) {
-    if (!intercept || event.isComposing) return;
+    if (event.isComposing) return;
+    if (event.key === 'Escape' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      // The panel lives in the top frame; let Escape in a sub-frame dismiss it.
+      // The key is not cancelled, so the page keeps its own Escape behaviour.
+      try {
+        api.runtime.sendMessage({ type: 'FINDALL_CLOSE_REQUEST' });
+      } catch (e) {
+        // Ignore.
+      }
+      return;
+    }
+    if (!intercept) return;
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
     const key = event.key;
     if (key !== 'f' && key !== 'F') return;

@@ -2077,6 +2077,14 @@
       return;
     }
 
+    if (isOpen && key === 'Escape' && !fromPanel) {
+      // The panel is visible but the focus is on the page. Escape should still
+      // dismiss the panel; the event is left uncancelled so the page keeps its
+      // own Escape behaviour (closing a dialog, leaving fullscreen...).
+      closePanel();
+      return;
+    }
+
     if (isOpen && key === 'F3') {
       event.preventDefault();
       event.stopPropagation();
@@ -2900,6 +2908,8 @@
         togglePanel();
       } else if (message.type === 'FINDALL_OPEN') {
         openPanel(typeof message.query === 'string' ? message.query : undefined);
+      } else if (message.type === 'FINDALL_CLOSE') {
+        closePanel();
       }
     });
   } catch (e) {

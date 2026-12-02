@@ -84,7 +84,7 @@ Tento údaj vyžaduje AMO u nově podávaných rozšíření.
 | `Enter` | Další výskyt |
 | `Shift` + `Enter` | Předchozí výskyt |
 | `F3` / `Shift` + `F3` | Další / předchozí výskyt |
-| `Esc` | Zavřít panel |
+| `Esc` | Zavřít panel, i když má fokus stránka |
 
 V panelu dále fungují tlačítka:
 

@@ -166,7 +166,9 @@ async function main() {
     }
 
     async function key(key, code, modifiers = 2) {
-      const vk = key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0;
+      const vk = key.length === 1
+        ? key.toUpperCase().charCodeAt(0)
+        : (key === 'Escape' ? 27 : 0);
       await cdp.send('Input.dispatchKeyEvent', {
         type: 'keyDown', modifiers, key, code,
         windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
@@ -773,6 +775,25 @@ async function main() {
     check('closing clears page highlights',
       sizes['findall-all'] === 0 && sizes['findall-active'] === 0 && sizes['findall-hover'] === 0, sizes);
 
+    // --- Escape closes the panel while the page has the focus -------------
+    await key('f', 'KeyF', 2);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    });
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      if (root.activeElement && typeof root.activeElement.blur === 'function') root.activeElement.blur();
+      if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+    })()`);
+    await key('Escape', 'Escape', 0);
+    const pageEscaped = await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'none' ? s : null;
+    });
+    check('Escape closes the panel while the page has the focus',
+      !!pageEscaped && pageEscaped.display === 'none', pageEscaped && pageEscaped.display);
+
     // --- opening with the page selection pre-filled ---------------------
     await pageEval(`(() => {
       const paragraph = document.querySelector('main p');
@@ -840,6 +861,21 @@ async function main() {
     }, 6000);
     check('Ctrl+F inside a sub-frame opens the panel in the top frame',
       !!frameState && frameState.display === 'block', frameState && frameState.display);
+
+    const frameEscape = await pageEval(`(() => {
+      const frame = document.getElementById('inner');
+      const doc = frame && frame.contentDocument;
+      if (!doc) return 'no-document';
+      doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      return 'sent';
+    })()`);
+    const closedByFrame = await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'none' ? s : null;
+    }, 6000);
+    check('Escape inside a sub-frame closes the panel',
+      frameEscape === 'sent' && !!closedByFrame,
+      { frameEscape, display: closedByFrame && closedByFrame.display });
 
     // --- options page ---------------------------------------------------
     await extEval(`chrome.storage.sync.set({ showMinimap: true, centerContent: true })`, true);

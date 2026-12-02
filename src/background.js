@@ -27,6 +27,16 @@ async function togglePanelInActiveTab() {
   }
 }
 
+async function sendToTopFrame(tabId, message) {
+  if (typeof tabId !== 'number') return;
+  try {
+    const result = api.tabs.sendMessage(tabId, message, { frameId: 0 });
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch (e) {
+    // No content script in the top frame (XML pages, PDF viewer...).
+  }
+}
+
 try {
   api.action.onClicked.addListener((tab) => {
     togglePanelInTab(tab);
@@ -48,15 +58,12 @@ try {
     if (!message || typeof message !== 'object') return false;
     if (message.type === 'FINDALL_CTRL_F_IN_FRAME') {
       // A sub-frame has the focus and saw Ctrl+F; open the panel in the top frame.
-      const tabId = sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
-      if (tabId !== null) {
-        try {
-          const result = api.tabs.sendMessage(tabId, { type: 'FINDALL_OPEN' }, { frameId: 0 });
-          if (result && typeof result.catch === 'function') result.catch(() => {});
-        } catch (e) {
-          // No content script in the top frame (XML pages, PDF viewer...).
-        }
-      }
+      sendToTopFrame(sender && sender.tab ? sender.tab.id : null, { type: 'FINDALL_OPEN' });
+      return false;
+    }
+    if (message.type === 'FINDALL_CLOSE_REQUEST') {
+      // Escape inside a sub-frame dismisses the panel that lives in the top frame.
+      sendToTopFrame(sender && sender.tab ? sender.tab.id : null, { type: 'FINDALL_CLOSE' });
       return false;
     }
     if (message.type === 'FINDALL_OPEN_OPTIONS') {

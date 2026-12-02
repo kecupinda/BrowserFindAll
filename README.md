@@ -81,7 +81,7 @@ the extension neither collects nor sends any data. AMO requires this for new sub
 | `Enter` | Next match |
 | `Shift` + `Enter` | Previous match |
 | `F3` / `Shift` + `F3` | Next / previous match |
-| `Esc` | Close the panel |
+| `Esc` | Close the panel, even when the page has the focus |
 
 The panel also has these buttons:
 

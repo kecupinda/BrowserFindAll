@@ -344,6 +344,19 @@ async function main() {
       (state.highlights.hover ?? 0) === 0,
       state.highlights);
 
+    // --- Escape closes the panel while the page has the focus -------------
+    await m.pressCombo('\uE009', 'f');
+    state = await waitForState((s) => s.host && s.display === 'block');
+    await m.script(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      if (root.activeElement && root.activeElement.blur) root.activeElement.blur();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    })()`);
+    await m.pressKey('\uE00C');
+    state = await waitForState((s) => s.display === 'none');
+    check('Escape closes the panel while the page has the focus in Firefox',
+      state.display === 'none', state.display);
+
     // --- Ctrl+F on a page that swallows it, and inside a sub-frame --------
     await m.command('WebDriver:Navigate', { url: FRAME_URL });
     await sleep(1400);
@@ -372,6 +385,20 @@ async function main() {
     state = await waitForState((s) => s.host && s.display === 'block', 6000);
     check('Ctrl+F inside a sub-frame opens the panel in Firefox',
       state.host && state.display === 'block', state.display);
+
+    const frameEscaped = await m.script(`return (() => {
+      const frame = document.getElementById('inner');
+      const doc = frame && frame.contentDocument;
+      if (!doc) return 'no-document';
+      doc.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', {
+        key: 'Escape', bubbles: true, cancelable: true
+      }));
+      return 'sent';
+    })()`);
+    state = await waitForState((s) => s.display === 'none', 6000);
+    check('Escape inside a sub-frame closes the panel in Firefox',
+      frameEscaped === 'sent' && state.display === 'none',
+      { frameEscaped, display: state.display });
 
     console.log('');
     console.log(failures === 0 ? 'ALL FIREFOX TESTS PASSED' : failures + ' FIREFOX TEST(S) FAILED');
