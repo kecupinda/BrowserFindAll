@@ -15,7 +15,8 @@ const SLIDES = [
   ['minimap', '03-document-map'],
   ['layout', '04-your-layout'],
   ['dark', '05-dark-theme'],
-  ['settings', '06-settings']
+  ['settings', '06-settings'],
+  ['floating', '07-floating-panel']
 ];
 
 class Cdp {

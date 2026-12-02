@@ -10,14 +10,16 @@ extension UI. They use the English interface and a fictional English article pag
 | 3 | `03-document-map.png` | A map of every match. | Minimap / document overview |
 | 4 | `04-your-layout.png` | Search your way. | Right dock, layout and centering |
 | 5 | `05-dark-theme.png` | Easy on the eyes. | Dark theme |
-| 6 | `06-settings.png` | Make it yours. | Settings (optional extra) |
+| 6 | `06-settings.png` | Make it yours. | Settings, with Floating selected |
+| 7 | `07-floating-panel.png` | Put it where you want it. | Floating, draggable panel |
 
-The Chrome Web Store allows up to five screenshots — use **01–05**. Firefox AMO
-allows more; the sixth settings screenshot works well there.
+The Chrome Web Store allows up to five screenshots. A good set is **01, 02, 03, 04
+and 07** (or 05 instead of 04 for the dark theme). Firefox AMO allows more, so all
+seven fit there.
 
-**Note:** Centered panel content is now enabled by default. The full-width panel
-in screenshots 01–03 and 05 demonstrates the other available layout; screenshot 06
-shows the default “Center panel content” option checked.
+**Note:** “Center panel content” is enabled by default and only insets the content
+of the top/bottom panel (the bar itself stays full width). Screenshot 06 shows it
+together with the new **Floating** position, and 07 shows the floating panel itself.
 
 ## Captions
 
@@ -27,6 +29,7 @@ shows the default “Center panel content” option checked.
 - **04** — Dock the panel top, bottom, or to the side. Center it on wide screens.
 - **05** — A panel that follows your system theme, day or night.
 - **06** — Every detail is a click away.
+- **07** — Drag the panel by its header, resize it from the corner, and it stays there.
 
 ## Regenerating
 

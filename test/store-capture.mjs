@@ -220,9 +220,27 @@ async function main() {
     await clearHover();
     await shot('05-dark.png');
 
-    // 6) Options page, captured separately.
+    // 6) Floating panel: the same results in a movable, resizable window.
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-    await setSettings({ showMinimap: false, position: 'bottom', theme: 'auto', centerContent: true });
+    await setSettings({
+      position: 'floating', floatX: 560, floatY: 170, floatWidth: 680, floatHeight: 400,
+      showMinimap: true, theme: 'auto', centerContent: false
+    });
+    await waitFor(() => pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return root.getElementById('panel').dataset.position === 'floating';
+    })()`));
+    await pageEval(`window.scrollTo({ top: Math.round(document.documentElement.scrollHeight * 0.18), behavior: 'auto' })`);
+    await clearHover();
+    await sleep(800);
+    await shot('07-floating.png');
+
+    // 7) Options page, captured separately.
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    await setSettings({
+      showMinimap: false, position: 'bottom', theme: 'auto', centerContent: true,
+      width: 460, height: 300
+    });
     await extEval(`chrome.runtime.sendMessage({ type: 'FINDALL_OPEN_OPTIONS' })`, true);
     let optionsTarget = null;
     for (let i = 0; i < 50; i++) {
