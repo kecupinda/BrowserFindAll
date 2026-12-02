@@ -24,14 +24,17 @@ UI language automatically.
   page with markers for every match and a prominent blue frame around the visible part.
   Click the map to jump, click a marker to go to that match, drag the frame (or anywhere
   on the map) to scroll the page smoothly.
-- Optional **centered panel content** for wide monitors (enabled by default): the
-  top/bottom panel limits its width to 1100 px and centers the toolbar and the results.
+- Optional **centered content** for wide monitors (enabled by default): the top/bottom
+  panel keeps the full window width and only its content is limited to 1100 px and
+  centered. Use the **floating** mode when you do not want a full-width bar.
 - All matches are highlighted **yellow** on the page, the current one **orange**.
 - Moving between results: **Enter / Shift+Enter**, **F3 / Shift+F3**, arrow keys.
 - Optionally **takes over Ctrl+F** (can be disabled in the settings), including when the
   focus is inside an embedded frame.
-- The panel can be docked **bottom, top, right or left**; resize it by dragging its edge
-  or in the settings.
+- The panel can be docked **bottom, top, right or left**, or left **floating** like a
+  window: drag it by its header, drop it anywhere and resize it from the bottom-right
+  corner. It opens at a comfortable 680 × 400 and wraps its header into two rows when
+  you make it narrow.
 - In the top/bottom panel the whole header sits on **one row** (search toggles, field,
   navigation, settings, close); the side panel keeps two rows.
 - Toggles right in the panel: match case, whole words, regular expression, show context,
@@ -54,14 +57,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Click **Load unpacked** and pick the `dist/brave` folder.
 4. The extension appears in the toolbar; click its icon to open or close the panel.
 
-Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.1.zip`
+Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.2.zip`
 (unpack it and load it as an unpacked extension).
 
 ### Firefox
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on…**.
-3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.1.xpi`.
+3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.2.xpi`.
 
 > Firefox Release does not allow permanent installation of unsigned add-ons. A temporary
 > add-on lasts until the browser restarts. For a permanent install the add-on has to be
@@ -97,11 +100,13 @@ The panel also has these buttons:
 
 The settings open from the icon in the panel or from the extension menu.
 
-- **Panel position** – bottom / top / right / left.
+- **Panel position** – bottom / top / right / left / floating. The floating panel can be
+  dragged by its header and resized from the bottom-right corner; position and size are
+  remembered.
 - **Panel height / width** – default size; you can also change it by dragging the edge.
-- **Center panel content** – enabled by default. On wide monitors it limits the width of
-  the top/bottom panel to 1100 px and centers the toolbar and the results. The side panel
-  is unaffected.
+- **Center panel content** – enabled by default, shown only for the top and bottom
+  positions. The panel keeps the full window width; only its content is limited to
+  1100 px and centered. Side and floating panels are unaffected.
 - **Context length** – how many characters before and after the match are shown.
 - **Show context**, **Highlight all matches**.
 - **Take over Ctrl+F** – disable it if you want the native browser search (then open the
@@ -112,7 +117,7 @@ The settings open from the icon in the panel or from the extension menu.
 - **Hover scroll delay** – in milliseconds; `0` means instantly, a higher value prevents
   jumping while moving quickly through the list.
 - **Show document map** – turns on the vertical thumbnail with match markers.
-- **Maximum number of matches** – protection against extremely long pages.
+- **Maximum number of matches** – protection against extremely long pages (default 1000).
 - **Theme** – system / light / dark.
 
 ## How it works

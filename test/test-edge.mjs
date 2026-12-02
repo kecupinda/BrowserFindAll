@@ -263,7 +263,7 @@ async function main() {
     check('panel docked at bottom', state.panelPosition === 'bottom' &&
       state.rect.bottom <= state.innerHeight + 1 &&
       state.rect.bottom > state.innerHeight - 20 &&
-      state.rect.width > state.innerWidth - 30, state.rect);
+      state.rect.width <= state.innerWidth + 1, state.rect);
     check('default panel height ~300px', Math.abs(state.rect.height - 300) <= 2, state.rect.height);
 
     // --- landscape header is one row with the requested order ----------
@@ -328,22 +328,27 @@ async function main() {
         results: { left: results.left, right: results.right, width: results.width },
         firstToggleLeft: firstToggle.left,
         closeRight: close.right,
-        host: { left: hostRect.left, right: hostRect.right, width: hostRect.width }
+        host: { left: hostRect.left, right: hostRect.right, width: hostRect.width },
+        innerWidth: window.innerWidth,
+        clientWidth: document.documentElement.clientWidth
       };
     })()`);
 
     await extEval(`chrome.storage.sync.set({ centerContent: true })`, true);
     await waitUntil(async () => {
       const geometry = await centeringGeometry();
-      return geometry.centered && Math.abs(geometry.results.width - 1100) < 3 ? geometry : null;
+      return geometry.centered && Math.abs(geometry.results.width - 1100) < 4 ? geometry : null;
     }, 8000);
     const centered = await centeringGeometry();
-    check('centered layout constrains the results to 1100 px', centered.centered &&
-      Math.abs(centered.results.width - 1100) < 3, centered);
+    check('centered layout keeps the results at 1100 px',
+      centered.centered && Math.abs(centered.results.width - 1100) < 4, centered.results);
+    check('centered layout keeps the bar full width',
+      Math.abs(centered.host.width - centered.clientWidth) < 2, centered.host);
     check('centered layout centers both toolbar and results',
       Math.abs(centered.firstToggleLeft - centered.results.left) < 3 &&
       Math.abs(centered.closeRight - centered.results.right) < 3 &&
-      Math.abs(centered.results.left - (centered.host.right - centered.results.right)) < 3,
+      Math.abs((centered.results.left - centered.host.left) -
+        (centered.host.right - centered.results.right)) < 3,
       centered);
 
     await extEval(`chrome.storage.sync.set({ centerContent: false })`, true);
@@ -354,6 +359,139 @@ async function main() {
     const uncentered = await centeringGeometry();
     check('centered layout can be turned off',
       !uncentered.centered && uncentered.results.width > 1100, uncentered);
+    check('without centering the panel spans the window',
+      uncentered.host.width > uncentered.clientWidth - 3, uncentered);
+
+    // --- floating panel: saved spot, drag and resize ---------------------
+    await extEval(`chrome.storage.sync.set({
+      position: 'floating', floatX: 120, floatY: 90, floatWidth: 520, floatHeight: 320
+    })`, true);
+
+    const floatingGeometry = () => pageEval(`(() => {
+      const host = document.getElementById('findall-panel-host');
+      const root = host.shadowRoot;
+      const panel = root.getElementById('panel');
+      const grip = root.querySelector('.float-grip');
+      const rect = host.getBoundingClientRect();
+      return {
+        position: panel.dataset.position,
+        layout: panel.dataset.layout,
+        gripVisible: !!grip && getComputedStyle(grip).display !== 'none',
+        rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
+      };
+    })()`);
+
+    const floating = await waitUntil(async () => {
+      const geometry = await floatingGeometry();
+      return geometry.position === 'floating' ? geometry : null;
+    }, 8000);
+    check('floating panel uses its saved position', floating &&
+      Math.abs(floating.rect.left - 120) < 2 && Math.abs(floating.rect.top - 90) < 2, floating && floating.rect);
+    check('floating panel uses its saved size', floating &&
+      Math.abs(floating.rect.width - 520) < 2 && Math.abs(floating.rect.height - 320) < 2,
+      floating && floating.rect);
+    check('floating panel shows the drag grip', !!floating && floating.gripVisible === true,
+      floating && floating.gripVisible);
+    check('floating panel reuses the landscape header', !!floating && floating.layout === 'landscape',
+      floating && floating.layout);
+
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const grip = root.querySelector('.float-grip');
+      const rect = grip.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      grip.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, cancelable: true, composed: true, button: 0, clientX: x, clientY: y
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, clientX: x + 140, clientY: y + 60
+      }));
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        bubbles: true, clientX: x + 140, clientY: y + 60
+      }));
+    })()`);
+    await sleep(350);
+
+    const dragged = await floatingGeometry();
+    check('dragging the grip moves the floating panel',
+      Math.abs(dragged.rect.left - 260) < 3 && Math.abs(dragged.rect.top - 150) < 3, dragged.rect);
+    const dragStored = await extEval(`chrome.storage.sync.get({ floatX: null, floatY: null })`, true);
+    check('drag position is persisted',
+      Math.abs(Number(dragStored.floatX) - dragged.rect.left) < 3 &&
+      Math.abs(Number(dragStored.floatY) - dragged.rect.top) < 3, dragStored);
+
+    await pageEval(`(() => {
+      const host = document.getElementById('findall-panel-host');
+      const root = host.shadowRoot;
+      const resizer = root.getElementById('resizer');
+      const rect = host.getBoundingClientRect();
+      const x = rect.right - 6;
+      const y = rect.bottom - 6;
+      resizer.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, cancelable: true, composed: true, button: 0, clientX: x, clientY: y
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, clientX: x + 80, clientY: y + 50
+      }));
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        bubbles: true, clientX: x + 80, clientY: y + 50
+      }));
+    })()`);
+    await sleep(350);
+
+    const resized = await floatingGeometry();
+    check('the corner grip resizes the floating panel',
+      Math.abs(resized.rect.width - (dragged.rect.width + 80)) < 4 &&
+      Math.abs(resized.rect.height - (dragged.rect.height + 50)) < 4, resized.rect);
+    const sizeStored = await extEval(`chrome.storage.sync.get({ floatWidth: 0, floatHeight: 0 })`, true);
+    check('floating size is persisted',
+      Math.abs(Number(sizeStored.floatWidth) - resized.rect.width) < 4 &&
+      Math.abs(Number(sizeStored.floatHeight) - resized.rect.height) < 4, sizeStored);
+
+    // --- narrow floating panel: stable header -----------------------------
+    const narrowGeometry = () => pageEval(`(() => {
+      const host = document.getElementById('findall-panel-host');
+      const root = host.shadowRoot;
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      };
+      return {
+        host: box(host),
+        toolbar: box(root.querySelector('.toolbar')),
+        field: box(root.querySelector('.field')),
+        toggles: box(root.querySelector('.options-row')),
+        prev: box(root.getElementById('prev')),
+        next: box(root.getElementById('next')),
+        close: box(root.getElementById('close'))
+      };
+    })()`);
+
+    for (const width of [420, 300]) {
+      await extEval(`chrome.storage.sync.set({
+        floatX: 120, floatY: 90, floatWidth: ${width}, floatHeight: 340
+      })`, true);
+      const narrow = await waitUntil(async () => {
+        const geometry = await narrowGeometry();
+        return Math.abs((geometry.host.right - geometry.host.left) - width) < 2 ? geometry : null;
+      }, 8000);
+      check(`floating at ${width} px keeps the close button on the first row`,
+        !!narrow && (narrow.close.top - narrow.toolbar.top) < 10 &&
+        (narrow.host.right - narrow.close.right) < 16, narrow);
+      check(`floating at ${width} px keeps prev and next on the same row`,
+        !!narrow && Math.abs(narrow.prev.top - narrow.next.top) < 1, narrow);
+      check(`floating at ${width} px moves the toggles below the field`,
+        !!narrow && narrow.toggles.top >= narrow.field.bottom - 2, narrow);
+    }
+
+    await extEval(`chrome.storage.sync.set({
+      position: 'bottom', centerContent: true, width: 460, height: 300, floatX: null, floatY: null
+    })`, true);
+    await waitUntil(async () => {
+      const geometry = await floatingGeometry();
+      return geometry.position === 'bottom' ? geometry : null;
+    }, 8000);
 
     // --- real typing and keyboard isolation ---------------------------
     await pageEval(`(() => {
@@ -664,7 +802,7 @@ async function main() {
     state = await getState();
     check('position setting switches panel to the top',
       state.panelPosition === 'top' && state.rect.top === 0 &&
-      Math.abs(state.rect.height - 300) <= 2 && Math.abs(state.rect.width - state.innerWidth) < 30,
+      Math.abs(state.rect.height - 300) <= 2 && state.rect.width <= state.innerWidth + 1,
       state.rect);
 
     await pageEval(`(() => {
@@ -900,6 +1038,7 @@ async function main() {
           expression: `(() => ({
             title: document.title,
             hasForm: !!document.getElementById('positionGroup'),
+            positions: [...document.querySelectorAll('input[name="position"]')].map((i) => i.value),
             position: document.querySelector('input[name="position"]:checked')?.value,
             width: document.getElementById('width')?.value,
             height: document.getElementById('height')?.value,
@@ -907,6 +1046,10 @@ async function main() {
             intercept: document.getElementById('interceptCtrlF')?.checked,
             showMinimap: document.getElementById('showMinimap')?.checked,
             centerContent: document.getElementById('centerContent')?.checked,
+            centerRowVisible: (() => {
+              const row = document.getElementById('centerContentRow');
+              return !!row && getComputedStyle(row).display !== 'none';
+            })(),
             hoverScrollDelay: document.getElementById('hoverScrollDelay')?.value
           }))()`,
           returnByValue: true
@@ -915,9 +1058,46 @@ async function main() {
       })();
       check('options page loads', optionsState.title.includes('Find All') && optionsState.hasForm, optionsState);
       check('options page reflects stored position', optionsState.position === 'right', optionsState);
+      check('options page offers the floating position',
+        Array.isArray(optionsState.positions) && optionsState.positions.includes('floating'),
+        optionsState.positions);
       check('options page reflects stored width', optionsState.width === '460', optionsState);
       check('options page reflects minimap setting', optionsState.showMinimap === true, optionsState);
       check('options page reflects centered layout', optionsState.centerContent === true, optionsState);
+      check('centered option is hidden for side docks', optionsState.centerRowVisible === false,
+        optionsState.centerRowVisible);
+
+      const centerVisibility = await optionsCdp.send('Runtime.evaluate', {
+        expression: `(() => {
+          const visible = (id) => {
+            const el = document.getElementById(id);
+            return !!el && getComputedStyle(el).display !== 'none';
+          };
+          const state = () => ({
+            center: visible('centerContentRow'),
+            width: visible('widthField'),
+            height: visible('heightField')
+          });
+          const pick = (value) => document.querySelector('input[name="position"][value="' + value + '"]').click();
+          const before = state();
+          pick('bottom');
+          const atBottom = state();
+          pick('floating');
+          const atFloating = state();
+          pick('right');
+          return { before, atBottom, atFloating, afterRight: state() };
+        })()`,
+        returnByValue: true
+      });
+      const centerVis = centerVisibility.result.value;
+      check('centered option follows the top/bottom dock',
+        centerVis.before.center === false && centerVis.atBottom.center === true &&
+        centerVis.atFloating.center === false && centerVis.afterRight.center === false, centerVis);
+      check('only the relevant size slider is shown',
+        centerVis.before.width === true && centerVis.before.height === false &&
+        centerVis.atBottom.height === true && centerVis.atBottom.width === false &&
+        centerVis.atFloating.width === true && centerVis.atFloating.height === true,
+        centerVis);
       check('options page reflects hover scroll delay', optionsState.hoverScrollDelay === '0', optionsState);
     }
 

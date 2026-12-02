@@ -21,6 +21,8 @@
     position: 'bottom',
     width: 460,
     height: 300,
+    floatWidth: 680,
+    floatHeight: 400,
     contextChars: 40,
     showContext: true,
     caseSensitive: false,
@@ -33,8 +35,10 @@
     hoverScrollDelay: 160,
     showMinimap: false,
     centerContent: true,
+    floatX: null,
+    floatY: null,
     theme: 'auto',
-    maxMatches: 5000
+    maxMatches: 1000
   });
 
   const HOST_ID = 'findall-panel-host';
@@ -44,6 +48,7 @@
   const HIGHLIGHT_HOVER = 'findall-hover';
   const ROW_HEIGHT = 26;
   const ROW_BUFFER = 8;
+  const CONTENT_MAX = 1100;
   const HARD_LIMIT = 20000;
   const SEARCH_DELAY = 150;
   const MUTATION_DELAY = 600;
@@ -1501,6 +1506,7 @@
     panelRoot = shadow.querySelector('.panel');
     els = {
       panel: panelRoot,
+      toolbar: shadow.querySelector('.toolbar'),
       field: shadow.querySelector('.field'),
       query: shadow.querySelector('#query'),
       count: shadow.querySelector('#count'),
@@ -1524,6 +1530,7 @@
     localizePanel();
     bindPanelEvents();
     bindResizer();
+    bindFloatingDrag();
     applyAppearance();
     syncToggleButtons();
     updateEmptyState();
@@ -1684,7 +1691,7 @@
       event.stopPropagation();
 
       const position = settings.position;
-      if (!['bottom', 'top', 'left', 'right'].includes(position)) return;
+      if (!['bottom', 'top', 'left', 'right', 'floating'].includes(position)) return;
 
       const startX = event.clientX;
       const startY = event.clientY;
@@ -1693,6 +1700,12 @@
       const startHeight = hostRect.height;
       let current = 0;
 
+      if (position === 'floating') {
+        // Freeze the current spot so resizing does not recentre the panel.
+        settings.floatX = Math.round(hostRect.left);
+        settings.floatY = Math.round(hostRect.top);
+      }
+
       const onMove = (moveEvent) => {
         if (position === 'bottom') {
           current = clamp(startHeight - (moveEvent.clientY - startY), 140, Math.round(window.innerHeight * 0.9));
@@ -1700,6 +1713,12 @@
         } else if (position === 'top') {
           current = clamp(startHeight + (moveEvent.clientY - startY), 140, Math.round(window.innerHeight * 0.9));
           settings.height = current;
+        } else if (position === 'floating') {
+          const width = clamp(startWidth + (moveEvent.clientX - startX), 280, Math.round(viewportWidth() * 0.9));
+          const height = clamp(startHeight + (moveEvent.clientY - startY), 140, Math.round(window.innerHeight * 0.9));
+          settings.floatWidth = width;
+          settings.floatHeight = height;
+          current = width;
         } else if (position === 'right') {
           current = clamp(startWidth - (moveEvent.clientX - startX), 280, Math.round(window.innerWidth * 0.9));
           settings.width = current;
@@ -1715,8 +1734,66 @@
         window.removeEventListener('pointerup', onUp, true);
         window.removeEventListener('pointercancel', onUp, true);
         if (current > 0) {
-          persistKeys([position === 'bottom' || position === 'top' ? 'height' : 'width']);
+          if (position === 'floating') {
+            persistKeys(['floatWidth', 'floatHeight']);
+          } else {
+            persistKeys([position === 'bottom' || position === 'top' ? 'height' : 'width']);
+          }
         }
+      };
+
+      window.addEventListener('pointermove', onMove, true);
+      window.addEventListener('pointerup', onUp, true);
+      window.addEventListener('pointercancel', onUp, true);
+    });
+  }
+
+  function viewportWidth() {
+    return document.documentElement.clientWidth || window.innerWidth;
+  }
+
+  function storedPoint(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  }
+
+  function bindFloatingDrag() {
+    els.toolbar.addEventListener('pointerdown', (event) => {
+      if (settings.position !== 'floating') return;
+      if (event.button !== 0) return;
+      const target = event.target;
+      if (target && target.closest && target.closest('button, input, textarea, select, a, .field')) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const rect = host.getBoundingClientRect();
+      const maxLeft = Math.max(0, viewportWidth() - rect.width);
+      const maxTop = Math.max(0, window.innerHeight - rect.height);
+      let left = rect.left;
+      let top = rect.top;
+      let moved = false;
+
+      panelRoot.classList.add('dragging');
+
+      const onMove = (moveEvent) => {
+        left = clamp(rect.left + (moveEvent.clientX - startX), 0, maxLeft);
+        top = clamp(rect.top + (moveEvent.clientY - startY), 0, maxTop);
+        moved = true;
+        host.style.left = Math.round(left) + 'px';
+        host.style.top = Math.round(top) + 'px';
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove, true);
+        window.removeEventListener('pointerup', onUp, true);
+        window.removeEventListener('pointercancel', onUp, true);
+        panelRoot.classList.remove('dragging');
+        if (!moved) return;
+        settings.floatX = Math.round(left);
+        settings.floatY = Math.round(top);
+        persistKeys(['floatX', 'floatY']);
       };
 
       window.addEventListener('pointermove', onMove, true);
@@ -1727,25 +1804,50 @@
 
   function applyLayout() {
     if (!host || !els) return;
-    const position = ['bottom', 'top', 'left', 'right'].includes(settings.position)
-      ? settings.position
-      : 'bottom';
-    els.panel.classList.toggle('centered', !!settings.centerContent);
+    const allowed = ['bottom', 'top', 'left', 'right', 'floating'];
+    const position = allowed.includes(settings.position) ? settings.position : 'bottom';
+    const side = position === 'left' || position === 'right';
+    const floating = position === 'floating';
+
+    els.panel.classList.toggle('centered', !!settings.centerContent && !side && !floating);
     els.panel.dataset.position = position;
+    els.panel.dataset.layout = side ? 'side' : 'landscape';
     els.resizer.dataset.position = position;
 
-    if (position === 'bottom' || position === 'top') {
+    const vw = viewportWidth();
+    const vh = window.innerHeight;
+
+    if (floating) {
+      const width = clamp(Number(settings.floatWidth) || DEFAULTS.floatWidth,
+        280, Math.max(280, Math.round(vw * 0.9)));
+      const height = clamp(Number(settings.floatHeight) || DEFAULTS.floatHeight,
+        140, Math.max(140, Math.round(vh * 0.9)));
+      const savedX = storedPoint(settings.floatX);
+      const savedY = storedPoint(settings.floatY);
+      const left = clamp(savedX === null ? Math.round((vw - width) / 2) : savedX,
+        0, Math.max(0, vw - width));
+      const top = clamp(savedY === null ? Math.round(vh * 0.08) : savedY,
+        0, Math.max(0, vh - height));
+      host.style.left = Math.round(left) + 'px';
+      host.style.top = Math.round(top) + 'px';
+      host.style.right = 'auto';
+      host.style.bottom = 'auto';
+      host.style.width = width + 'px';
+      host.style.height = height + 'px';
+    } else if (!side) {
       const height = clamp(Number(settings.height) || DEFAULTS.height,
-        140, Math.round(window.innerHeight * 0.9));
-      host.style.left = '0';
-      host.style.right = '0';
+        140, Math.round(vh * 0.9));
       host.style.top = position === 'top' ? '0' : 'auto';
       host.style.bottom = position === 'bottom' ? '0' : 'auto';
-      host.style.width = 'auto';
       host.style.height = height + 'px';
+      // The panel spans the window; the optional centering only insets its
+      // content (handled in CSS) so the bar itself keeps the full width.
+      host.style.left = '0';
+      host.style.right = '0';
+      host.style.width = 'auto';
     } else {
       const width = clamp(Number(settings.width) || DEFAULTS.width,
-        280, Math.round(window.innerWidth * 0.9));
+        280, Math.round(vw * 0.9));
       host.style.top = '0';
       host.style.bottom = '0';
       host.style.left = position === 'left' ? '0' : 'auto';
@@ -2151,7 +2253,7 @@
       --tag-bg: #e6e6e6;
       --scroll-thumb: #c2c2c2;
       --danger: #c42b1c;
-      --content-max: 1100px;
+      --content-max: ${CONTENT_MAX}px;
 
       display: flex;
       flex-direction: column;
@@ -2221,6 +2323,44 @@
     .panel[data-position="right"] { border-left: 1px solid var(--border); }
     .panel[data-position="left"] { border-right: 1px solid var(--border); }
 
+    /* Floating panel: a movable, resizable window over the page. */
+    .panel[data-position="floating"] {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.32);
+    }
+
+    .panel[data-position="floating"] .toolbar {
+      border-radius: 9px 9px 0 0;
+      cursor: grab;
+      user-select: none;
+    }
+
+    .panel[data-position="floating"].dragging .toolbar {
+      cursor: grabbing;
+    }
+
+    .float-grip {
+      display: none;
+    }
+
+    .panel[data-position="floating"] .float-grip {
+      display: flex;
+      order: 0;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 12px;
+      height: 22px;
+      margin: 0 -1px 0 -2px;
+      color: var(--fg-dim);
+      touch-action: none;
+    }
+
+    .panel[data-position="floating"] .float-grip:hover {
+      color: var(--accent);
+    }
+
     .toolbar {
       flex: 0 0 auto;
       display: flex;
@@ -2237,11 +2377,10 @@
       min-width: 0;
     }
 
-    /* Landscape docks (top/bottom): the whole header on a single row.
-       Left to right: search toggles, search field, prev/next/refresh,
-       settings, close. */
-    .panel[data-position="bottom"] .toolbar,
-    .panel[data-position="top"] .toolbar {
+    /* Landscape layouts (top/bottom docks and the floating panel): the whole
+       header on a single row. Left to right: grip, search toggles, search
+       field, prev/next/refresh, settings, close. */
+    .panel[data-layout="landscape"] .toolbar {
       flex-direction: row;
       flex-wrap: nowrap;
       align-items: center;
@@ -2249,52 +2388,42 @@
       padding: 7px 10px;
     }
 
-    .panel[data-position="bottom"] .toolbar-row,
-    .panel[data-position="top"] .toolbar-row {
+    .panel[data-layout="landscape"] .toolbar-row {
       display: contents;
     }
 
-    .panel[data-position="bottom"] .grow,
-    .panel[data-position="top"] .grow {
+    .panel[data-layout="landscape"] .grow {
       display: none;
     }
 
-    .panel[data-position="bottom"] .tg,
-    .panel[data-position="bottom"] .options-row .sep,
-    .panel[data-position="top"] .tg,
-    .panel[data-position="top"] .options-row .sep {
+    .panel[data-layout="landscape"] .tg,
+    .panel[data-layout="landscape"] .options-row .sep {
       order: 1;
     }
 
-    .panel[data-position="bottom"] .field,
-    .panel[data-position="top"] .field {
+    .panel[data-layout="landscape"] .field {
       order: 2;
       flex: 1 1 auto;
       margin: 0 2px;
     }
 
-    .panel[data-position="bottom"] #prev,
-    .panel[data-position="top"] #prev {
+    .panel[data-layout="landscape"] #prev {
       order: 3;
     }
 
-    .panel[data-position="bottom"] #next,
-    .panel[data-position="top"] #next {
+    .panel[data-layout="landscape"] #next {
       order: 4;
     }
 
-    .panel[data-position="bottom"] #refresh,
-    .panel[data-position="top"] #refresh {
+    .panel[data-layout="landscape"] #refresh {
       order: 5;
     }
 
-    .panel[data-position="bottom"] #settings,
-    .panel[data-position="top"] #settings {
+    .panel[data-layout="landscape"] #settings {
       order: 6;
     }
 
-    .panel[data-position="bottom"] #close,
-    .panel[data-position="top"] #close {
+    .panel[data-layout="landscape"] #close {
       order: 7;
     }
 
@@ -2309,6 +2438,62 @@
     .panel.centered[data-position="top"] .content {
       padding-left: max(0px, calc((100% - var(--content-max)) / 2));
       padding-right: max(0px, calc((100% - var(--content-max)) / 2));
+    }
+
+    /* Floating panel: the toolbar wraps instead of overflowing when the window
+       gets narrow. The search field takes a row of its own. */
+    .panel[data-layout="landscape"] {
+      container-type: inline-size;
+    }
+
+    .panel[data-position="floating"] .toolbar {
+      flex-wrap: wrap;
+      row-gap: 6px;
+    }
+
+    .panel[data-position="floating"] .field {
+      flex: 1 1 220px;
+      min-width: 160px;
+    }
+
+    /* Narrow floating panel: stack the header like a side dock. The first row
+       keeps the field, navigation and the close button (the close is always
+       rightmost and never wraps), the toggles move to a second row. */
+    @container (max-width: 620px) {
+      .panel[data-position="floating"] .toolbar {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 6px;
+        padding-left: 26px;
+      }
+
+      .panel[data-position="floating"] .toolbar-row {
+        display: flex;
+        gap: 5px;
+      }
+
+      .panel[data-position="floating"] .toolbar-row.options-row {
+        flex-wrap: wrap;
+      }
+
+      .panel[data-position="floating"] .float-grip {
+        position: absolute;
+        left: 7px;
+        top: 8px;
+        z-index: 2;
+      }
+
+      .panel[data-position="floating"] .float-grip svg {
+        display: block;
+      }
+
+      .panel[data-position="floating"] .field {
+        order: 0;
+        flex: 1 1 auto;
+        min-width: 0;
+        margin: 0;
+      }
     }
 
     .field {
@@ -2697,6 +2882,14 @@
       cursor: ew-resize;
     }
 
+    .resizer[data-position="floating"] {
+      right: 0;
+      bottom: 0;
+      width: 18px;
+      height: 18px;
+      cursor: nwse-resize;
+    }
+
     .resizer:hover {
       background: color-mix(in srgb, var(--accent) 30%, transparent);
     }
@@ -2745,6 +2938,26 @@
       height: 40px;
       margin-top: -20px;
     }
+
+    .resizer[data-position="floating"]::after {
+      right: 2px;
+      bottom: 2px;
+      left: auto;
+      top: auto;
+      width: 8px;
+      height: 8px;
+      margin: 0;
+      background: transparent;
+      border-radius: 0;
+      border-right: 2px solid var(--fg-dim);
+      border-bottom: 2px solid var(--fg-dim);
+      opacity: 0.55;
+    }
+
+    .resizer[data-position="floating"]:hover::after {
+      border-color: var(--accent);
+      opacity: 1;
+    }
   `;
 
   const OVERLAY_CSS = `
@@ -2791,6 +3004,18 @@
     <div class="panel appearance-auto" id="panel" data-position="bottom" role="region"
       aria-label="Panel hledání na stránce" data-i18n-aria-label="panelAria">
       <div class="toolbar">
+        <span class="float-grip" aria-hidden="true">
+          <svg viewBox="0 0 6 14" width="6" height="14">
+            <g fill="currentColor">
+              <circle cx="1.5" cy="3" r="1"></circle>
+              <circle cx="4.5" cy="3" r="1"></circle>
+              <circle cx="1.5" cy="7" r="1"></circle>
+              <circle cx="4.5" cy="7" r="1"></circle>
+              <circle cx="1.5" cy="11" r="1"></circle>
+              <circle cx="4.5" cy="11" r="1"></circle>
+            </g>
+          </svg>
+        </span>
         <div class="toolbar-row">
           <div class="field">
             <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">

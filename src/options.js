@@ -9,6 +9,8 @@
     position: 'bottom',
     width: 460,
     height: 300,
+    floatWidth: 680,
+    floatHeight: 400,
     contextChars: 40,
     showContext: true,
     caseSensitive: false,
@@ -21,22 +23,28 @@
     hoverScrollDelay: 160,
     showMinimap: false,
     centerContent: true,
+    floatX: null,
+    floatY: null,
     theme: 'auto',
-    maxMatches: 5000
+    maxMatches: 1000
   });
 
   const fields = {
     position: document.getElementById('positionGroup'),
     width: document.getElementById('width'),
     widthOut: document.getElementById('widthOut'),
+    widthField: document.getElementById('widthField'),
     height: document.getElementById('height'),
     heightOut: document.getElementById('heightOut'),
+    heightField: document.getElementById('heightField'),
+    sizeRow: document.querySelector('.field.two-col'),
     contextChars: document.getElementById('contextChars'),
     contextCharsOut: document.getElementById('contextCharsOut'),
     showContext: document.getElementById('showContext'),
     highlightAll: document.getElementById('highlightAll'),
     showMinimap: document.getElementById('showMinimap'),
     centerContent: document.getElementById('centerContent'),
+    centerContentRow: document.getElementById('centerContentRow'),
     interceptCtrlF: document.getElementById('interceptCtrlF'),
     openWithSelection: document.getElementById('openWithSelection'),
     scrollOnHover: document.getElementById('scrollOnHover'),
@@ -108,16 +116,56 @@
     return checked ? checked.value : DEFAULTS.position;
   }
 
+  function isFloatingPosition() {
+    return selectedPosition() === 'floating';
+  }
+
+  function sizeFromSettings() {
+    if (isFloatingPosition()) {
+      return {
+        width: Number(settings.floatWidth) || DEFAULTS.floatWidth,
+        height: Number(settings.floatHeight) || DEFAULTS.floatHeight
+      };
+    }
+    return {
+      width: Number(settings.width) || DEFAULTS.width,
+      height: Number(settings.height) || DEFAULTS.height
+    };
+  }
+
+  // Centering only affects the top/bottom docks; the floating panel sizes
+  // itself, so the checkbox is hidden for the other positions.
+  function updateCenterVisibility() {
+    const position = selectedPosition();
+    const visible = position === 'bottom' || position === 'top';
+    if (fields.centerContentRow) fields.centerContentRow.style.display = visible ? '' : 'none';
+  }
+
+  function syncSliders() {
+    const size = sizeFromSettings();
+    fields.width.value = String(size.width);
+    fields.height.value = String(size.height);
+    updateOutputs();
+  }
+
+  // Only the dimension that matters for the chosen position is shown: the
+  // height for top/bottom, the width for left/right, both for the floating panel.
+  function updateSizeVisibility() {
+    const position = selectedPosition();
+    const showHeight = position === 'bottom' || position === 'top' || position === 'floating';
+    const showWidth = position === 'left' || position === 'right' || position === 'floating';
+    if (fields.heightField) fields.heightField.style.display = showHeight ? '' : 'none';
+    if (fields.widthField) fields.widthField.style.display = showWidth ? '' : 'none';
+    if (fields.sizeRow) fields.sizeRow.classList.toggle('single', !(showHeight && showWidth));
+  }
+
   function applyToForm() {
     const positionInput = fields.position.querySelector(
       'input[name="position"][value="' + settings.position + '"]'
     );
     if (positionInput) positionInput.checked = true;
 
-    fields.width.value = String(settings.width);
-    fields.widthOut.textContent = formatPixels(settings.width);
-    fields.height.value = String(settings.height);
-    fields.heightOut.textContent = formatPixels(settings.height);
+    syncSliders();
 
     fields.contextChars.value = String(settings.contextChars);
     fields.contextCharsOut.textContent = formatChars(settings.contextChars);
@@ -132,6 +180,8 @@
     fields.hoverScrollDelay.value = String(settings.hoverScrollDelay);
     fields.maxMatches.value = String(settings.maxMatches);
     fields.theme.value = settings.theme;
+    updateCenterVisibility();
+    updateSizeVisibility();
   }
 
   function readForm() {
@@ -139,10 +189,15 @@
     const maxMatches = maxMatchesValue === '' ? DEFAULTS.maxMatches : Number(maxMatchesValue);
     const delayValue = fields.hoverScrollDelay.value.trim();
     const rawDelay = delayValue === '' ? DEFAULTS.hoverScrollDelay : Number(delayValue);
-    return {
-      position: selectedPosition(),
+    const size = {
       width: Number(fields.width.value),
-      height: Number(fields.height.value),
+      height: Number(fields.height.value)
+    };
+    const sizeKeys = isFloatingPosition()
+      ? { floatWidth: size.width, floatHeight: size.height }
+      : size;
+    return Object.assign({
+      position: selectedPosition(),
       contextChars: Number(fields.contextChars.value),
       showContext: fields.showContext.checked,
       highlightAll: fields.highlightAll.checked,
@@ -158,7 +213,7 @@
         ? Math.min(20000, Math.max(100, Math.round(maxMatches)))
         : DEFAULTS.maxMatches,
       theme: fields.theme.value
-    };
+    }, sizeKeys);
   }
 
   function save() {
@@ -202,7 +257,12 @@
     scheduleSave();
   }
 
-  fields.position.addEventListener('change', handleChange);
+  fields.position.addEventListener('change', () => {
+    updateCenterVisibility();
+    updateSizeVisibility();
+    syncSliders();
+    scheduleSave();
+  });
   fields.width.addEventListener('input', handleChange);
   fields.height.addEventListener('input', handleChange);
   fields.contextChars.addEventListener('input', handleChange);

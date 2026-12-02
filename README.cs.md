@@ -27,14 +27,16 @@ uživatelského rozhraní prohlížeče.
   Kliknutím na mapu se posunete, kliknutím na značku přejdete na výskyt a tažením
   rámečku (nebo kamkoli po mapě) plynule posouváte stránku.
 - Volitelné **vycentrování obsahu** pro široké monitory (ve výchozím stavu zapnuté):
-  horní/dolní panel omezí šířku na max. 1100 px, obsah vycentruje a přestane se
-  roztahovat do stran.
+  horní/dolní panel zůstane přes celou šířku okna, ale obsah se omezí na max. 1100 px
+  a vycentruje. Kdo nechce panel přes celou obrazovku, použije **plovoucí** režim.
 - Všechny výskyty jsou na stránce **zvýrazněné žlutě**, aktuální oranžově.
 - Pohyb mezi výsledky: **Enter / Shift+Enter**, **F3 / Shift+F3**, šipky nahoru/dolů.
 - Volitelně **převezme Ctrl+F** (dá se vypnout v nastavení), i když je fokus uvnitř
   vloženého rámce (iframe).
-- Panel lze umístit **dole, nahoře, vpravo nebo vlevo**, velikost měnit tažením za okraj
-  nebo v nastavení.
+- Panel lze umístit **dole, nahoře, vpravo nebo vlevo**, nebo ho nechat **plovat** jako
+  okno: uchopíte ho za záhlaví, přetáhnete kamkoli a pravý dolní roh slouží ke změně
+  velikosti. Plovoucí panel se otevírá v rozumné velikosti (680 × 400) a při zúžení se
+  jeho záhlaví samo zalomí do dvou řádků.
 - V horním/dolním panelu je celé záhlaví na **jednom řádku** (přepínače hledání, pole,
   navigace, nastavení, zavření); v postranním panelu zůstává dvouřádkové.
 - Přepínače přímo v panelu: rozlišovat velikost písmen, celá slova, regulární výraz,
@@ -57,14 +59,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Klikněte na **Načíst rozbalené** a vyberte složku `dist/brave`.
 4. Rozšíření se objeví na liště; kliknutím na ikonu otevřete/zavřete panel.
 
-Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.1.zip`
+Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.2.zip`
 (rozbalte jej a načtěte jako rozbalené rozšíření).
 
 ### Firefox
 
 1. Otevřete `about:debugging#/runtime/this-firefox`.
 2. Klikněte na **Načíst dočasný doplněk…** (Load Temporary Add-on).
-3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.1.xpi`.
+3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.2.xpi`.
 
 > Firefox Release nedovoluje trvalou instalaci nepodepsaných doplňků. Dočasný doplněk
 > vydrží do restartu prohlížeče. Pro trvalou instalaci je potřeba doplněk podepsat
@@ -100,11 +102,12 @@ V panelu dále fungují tlačítka:
 
 Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 
-- **Umístění panelu** – dole / nahoře / vpravo / vlevo.
+- **Umístění panelu** – dole / nahoře / vpravo / vlevo / plovoucí. Plovoucí panel se dá
+  přetáhnout za záhlaví a zvětšit za pravý dolní roh; poloha i velikost se pamatují.
 - **Výška / šířka panelu** – výchozí velikost; tažením za okraj ji lze změnit i přímo.
-- **Vycentrovat obsah panelu** – ve výchozím stavu zapnuto. Na širokých monitorech
-  omezí šířku horního/dolního panelu na max. 1100 px a vycentruje toolbar i výsledky.
-  Postranní panel se nemění.
+- **Vycentrovat obsah panelu** – ve výchozím stavu zapnuto, zobrazuje se jen pro horní
+  a dolní umístění. Panel sám zůstává přes celou šířku okna, jen jeho obsah se omezí na
+  max. 1100 px a vycentruje. Postranní a plovoucí panel se nemění.
 - **Délka kontextu** – kolik znaků před a za výskytem se zobrazí.
 - **Zobrazovat kontext**, **Zvýraznit všechny výskyty**.
 - **Převzít Ctrl+F** – vypněte, pokud chcete používat nativní hledání prohlížeče
@@ -115,7 +118,7 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 - **Zpoždění odscrollování při najetí myší** – v milisekundách; `0` znamená okamžitě,
   vyšší hodnota brání skákání při rychlém přejíždění seznamem.
 - **Zobrazit mapu dokumentu** – zapne svislou miniaturu celé stránky se značkami výskytů.
-- **Maximální počet výskytů** – ochrana proti extrémně dlouhým stránkám.
+- **Maximální počet výskytů** – ochrana proti extrémně dlouhým stránkám (výchozí 1000).
 - **Motiv** – podle systému / světlý / tmavý.
 
 ![Stránka nastavení](test/shots/07-options.png)

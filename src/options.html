@@ -33,20 +33,21 @@
             <label><input type="radio" name="position" value="top"><span data-i18n="positionTop">Nahoře</span></label>
             <label><input type="radio" name="position" value="right"><span data-i18n="positionRight">Vpravo</span></label>
             <label><input type="radio" name="position" value="left"><span data-i18n="positionLeft">Vlevo</span></label>
+            <label><input type="radio" name="position" value="floating"><span data-i18n="positionFloating">Plovoucí</span></label>
           </div>
-          <p class="hint" data-i18n="panelHint">Panel se zobrazí jako postranní lišta nebo pruh v okně prohlížeče. Velikost lze měnit i tažením za okraj panelu.</p>
+          <p class="hint" data-i18n="panelHint">Panel se zobrazí jako postranní lišta, pruh nebo plovoucí okno. Plovoucí panel uchopte za záhlaví a přetáhněte, pravý dolní roh slouží ke změně velikosti.</p>
         </div>
 
         <div class="field two-col">
-          <div>
-            <label class="label" for="height" data-i18n="heightLabel">Výška panelu (dole / nahoře)</label>
+          <div id="heightField">
+            <label class="label" for="height" data-i18n="heightLabel">Výška panelu</label>
             <div class="range-row">
               <input type="range" id="height" min="140" max="800" step="10">
               <output id="heightOut" for="height"></output>
             </div>
           </div>
-          <div>
-            <label class="label" for="width" data-i18n="widthLabel">Šířka panelu (vlevo / vpravo)</label>
+          <div id="widthField">
+            <label class="label" for="width" data-i18n="widthLabel">Šířka panelu</label>
             <div class="range-row">
               <input type="range" id="width" min="280" max="900" step="10">
               <output id="widthOut" for="width"></output>
@@ -54,11 +55,11 @@
           </div>
         </div>
 
-        <label class="check">
+        <label class="check" id="centerContentRow">
           <input type="checkbox" id="centerContent">
           <span>
             <strong data-i18n="centerContentTitle">Vycentrovat obsah panelu</strong>
-            <em data-i18n="centerContentDesc">Na širokých monitorech omezí šířku horního/dolního panelu na max. 1100 px a vycentruje ho. Postranní panel zůstane beze změny.</em>
+            <em data-i18n="centerContentDesc">Na širokých monitorech omezí šířku obsahu horního/dolního panelu na max. 1100 px a vycentruje ho, panel sám zůstává přes celou šířku okna. Zobrazuje se jen pro horní a dolní umístění.</em>
           </span>
         </label>
       </section>

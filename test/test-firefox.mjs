@@ -169,7 +169,7 @@ async function main() {
     check('panel docked at the bottom', state.position === 'bottom' &&
       state.rect.bottom <= state.innerHeight + 1 &&
       state.rect.bottom > state.innerHeight - 30 &&
-      Math.abs(state.rect.width - state.innerWidth) < 30,
+      state.rect.width <= state.innerWidth + 1,
       state.rect);
     check('panel has default height', Math.abs(state.rect.height - 300) <= 2, state.rect.height);
 

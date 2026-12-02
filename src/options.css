@@ -124,6 +124,10 @@ h2 {
   gap: 22px;
 }
 
+.two-col.single {
+  grid-template-columns: 1fr;
+}
+
 @media (max-width: 620px) {
   .two-col {
     grid-template-columns: 1fr;
@@ -148,6 +152,7 @@ h2 {
 
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   padding: 3px;
   gap: 3px;
   background: var(--bg);
