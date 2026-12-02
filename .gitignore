@@ -5,6 +5,9 @@ dist/
 test/store/raw/
 test/store/marketing/*.png
 
+# Screenshots written by test/test-firefox.mjs on every run
+test/shots/firefox-*.png
+
 # Packed extensions
 *.xpi
 test/find-all-firefox.xpi
