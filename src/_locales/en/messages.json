@@ -75,6 +75,8 @@
   "interceptDesc": { "message": "Ctrl+F opens this panel instead of the browser's native find bar. Disable it to keep the native search." },
   "prefillTitle": { "message": "Pre-fill selected text" },
   "prefillDesc": { "message": "When the panel opens, the text currently selected on the page is filled into the search field." },
+  "scrollOnTypeTitle": { "message": "Scroll to the first match while typing" },
+  "scrollOnTypeDesc": { "message": "As soon as typing finds the first match, the browser scrolls to it. Enter and the arrow keys then step through the matches." },
   "scrollOnHoverTitle": { "message": "Scroll to a match on hover" },
   "scrollOnHoverDesc": { "message": "When you hover over a result that is not currently visible on the page, the browser scrolls to it." },
   "hoverDelayLabel": { "message": "Hover scroll delay" },

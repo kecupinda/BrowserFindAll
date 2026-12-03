@@ -31,6 +31,7 @@
     highlightAll: true,
     interceptCtrlF: true,
     openWithSelection: true,
+    scrollOnType: true,
     scrollOnHover: false,
     hoverScrollDelay: 160,
     showMinimap: false,
@@ -685,6 +686,13 @@
     }
 
     updateAfterSearch({ resetScroll: !opts.keepScroll && !opts.keepActive });
+
+    // While typing, put the first match on screen right away. Without this the
+    // user has to press Enter just to find out where the page matches are.
+    if (opts.reveal && settings.scrollOnType && results.length) {
+      const first = results[0];
+      if (first && first.range) scrollRangeIntoView(first.range);
+    }
   }
 
   function updateAfterSearch(options) {
@@ -2382,7 +2390,7 @@
     searchTimer = setTimeout(() => {
       searchTimer = 0;
       if (!isOpen) return;
-      runSearch(els.query.value);
+      runSearch(els.query.value, { reveal: true });
     }, SEARCH_DELAY);
   }
 

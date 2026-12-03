@@ -75,6 +75,8 @@
   "interceptDesc": { "message": "Klávesa Ctrl+F otevře tento panel místo nativního hledání prohlížeče. Vypněte, pokud chcete původní hledání." },
   "prefillTitle": { "message": "Předvyplnit označený text" },
   "prefillDesc": { "message": "Při otevření panelu se do pole vloží text, který je právě označený na stránce." },
+  "scrollOnTypeTitle": { "message": "Odscrollovat na první výskyt už při psaní" },
+  "scrollOnTypeDesc": { "message": "Jakmile psaní najde první výskyt, prohlížeč na něj hned odscrolluje. Enter a šipky pak slouží k procházení výskytů." },
   "scrollOnHoverTitle": { "message": "Odscrollovat na výskyt při najetí myší" },
   "scrollOnHoverDesc": { "message": "Když najedete na výsledek, který momentálně není na stránce vidět, prohlížeč na něj odscrolluje." },
   "hoverDelayLabel": { "message": "Zpoždění odscrollování při najetí myší" },

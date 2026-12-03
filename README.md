@@ -18,6 +18,8 @@ UI language automatically.
   the type of block it belongs to (paragraph, list item, table cell…).
 - **Clicking a result** scrolls the page to it – even when the match sits deep down or
   inside a scrollable box.
+- **While you type**, the page jumps to the first match (on by default), so no Enter is
+  needed just to see where the matches are.
 - **Hovering a result** highlights the phrase on the page and outlines the whole
   surrounding block (paragraph, cell, list item…), so it is not lost in a wall of text.
 - Optionally, hovering a result can **scroll to the match** when it is not visible.
@@ -112,6 +114,8 @@ The settings open from the icon in the panel or from the extension menu.
 - **Smooth scrolling** – *short distances only* (default, up to two screens), *always*
   or *never*. On long pages the animation feels slow, so distant targets jump straight
   there.
+- **Scroll to the first match while typing** – on by default; Enter and the arrow keys
+  then step through the matches.
 - **Context length** – how many characters before and after the match are shown.
 - **Show context**, **Highlight all matches**.
 - **Take over Ctrl+F** – disable it if you want the native browser search (then open the

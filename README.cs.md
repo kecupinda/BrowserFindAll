@@ -20,6 +20,8 @@ uživatelského rozhraní prohlížeče.
   hledanou frází a typem bloku (odstavec, položka seznamu, buňka tabulky…).
 - **Kliknutí na výsledek** na stránce odscrolluje na dané místo – i v případě, že je
   výskyt hluboko dole nebo uvnitř posouvacího boxu.
+- **Už při psaní** prohlížeč odscrolluje na první výskyt (ve výchozím stavu zapnuté),
+  takže stránka uskočí na místo hned, bez mačkání Enteru.
 - **Najetí myší na výsledek** zvýrazní frázi přímo na stránce a rámečkem ukáže celý
   okolní blok (odstavec, buňku, položku seznamu…), takže se ve „zdi textu“ neztratí.
 - Volitelně může najetí myší na výsledek **odscrollovat na výskyt**, pokud není vidět.
@@ -113,6 +115,8 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 - **Plynulé scrollování** – *jen na krátké vzdálenosti* (výchozí, do dvou obrazovek),
   *vždy*, nebo *nikdy*. Na dlouhých stránkách je plynulá animace pomalá, proto se
   vzdálenější cíle přesouvají okamžitě.
+- **Odscrollovat na první výskyt už při psaní** – výchozí stav je zapnuto; Enter a šipky
+  pak slouží k procházení výskytů.
 - **Délka kontextu** – kolik znaků před a za výskytem se zobrazí.
 - **Zobrazovat kontext**, **Zvýraznit všechny výskyty**.
 - **Převzít Ctrl+F** – vypněte, pokud chcete používat nativní hledání prohlížeče

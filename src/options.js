@@ -19,6 +19,7 @@
     highlightAll: true,
     interceptCtrlF: true,
     openWithSelection: true,
+    scrollOnType: true,
     scrollOnHover: false,
     hoverScrollDelay: 160,
     showMinimap: false,
@@ -49,6 +50,7 @@
     smoothScroll: document.getElementById('smoothScroll'),
     interceptCtrlF: document.getElementById('interceptCtrlF'),
     openWithSelection: document.getElementById('openWithSelection'),
+    scrollOnType: document.getElementById('scrollOnType'),
     scrollOnHover: document.getElementById('scrollOnHover'),
     hoverScrollDelay: document.getElementById('hoverScrollDelay'),
     maxMatches: document.getElementById('maxMatches'),
@@ -196,6 +198,7 @@
       : DEFAULTS.smoothScroll;
     fields.interceptCtrlF.checked = !!settings.interceptCtrlF;
     fields.openWithSelection.checked = !!settings.openWithSelection;
+    fields.scrollOnType.checked = !!settings.scrollOnType;
     fields.scrollOnHover.checked = !!settings.scrollOnHover;
     fields.hoverScrollDelay.value = String(settings.hoverScrollDelay);
     fields.maxMatches.value = String(settings.maxMatches);
@@ -228,6 +231,7 @@
         : DEFAULTS.smoothScroll,
       interceptCtrlF: fields.interceptCtrlF.checked,
       openWithSelection: fields.openWithSelection.checked,
+      scrollOnType: fields.scrollOnType.checked,
       scrollOnHover: fields.scrollOnHover.checked,
       hoverScrollDelay: Number.isFinite(rawDelay)
         ? Math.min(2000, Math.max(0, Math.round(rawDelay)))
@@ -298,6 +302,7 @@
   fields.smoothScroll.addEventListener('change', handleChange);
   fields.interceptCtrlF.addEventListener('change', handleChange);
   fields.openWithSelection.addEventListener('change', handleChange);
+  fields.scrollOnType.addEventListener('change', handleChange);
   fields.scrollOnHover.addEventListener('change', handleChange);
   fields.hoverScrollDelay.addEventListener('input', handleChange);
 

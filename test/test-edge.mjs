@@ -1315,6 +1315,44 @@ async function main() {
     check('arrow keys move the selection while the list has focus',
       keyboard.hasRow === true, keyboard);
 
+    // --- scrolling to the first match while typing -----------------------
+    await extEval(`chrome.storage.sync.set({ scrollOnType: true, smoothScroll: 'never' })`, true);
+    await pageEval(`window.scrollTo({ top: 0, behavior: 'instant' })`);
+    await setQuery('Odstavec 100');
+    const revealed = await waitUntil(async () => {
+      const s = await getState();
+      return s.scrollY > 800 ? s : null;
+    }, 6000);
+    check('typing scrolls to the first match without Enter', !!revealed, revealed && revealed.scrollY);
+
+    // The first match is deep down; it must also land in the visible area,
+    // not merely move the scroll position somewhere.
+    const firstMatchVisible = await pageEval(`(() => {
+      const host = document.getElementById('findall-panel-host').getBoundingClientRect();
+      const p = [...document.querySelectorAll('p')].find((el) => el.textContent.startsWith('Odstavec 100:'));
+      const r = p ? p.getBoundingClientRect() : null;
+      return {
+        top: r ? Math.round(r.top) : null,
+        inView: !!r && r.top >= 0 && r.bottom <= window.innerHeight,
+        abovePanel: !!r && r.bottom <= host.top + 1
+      };
+    })()`);
+    check('the scroll-on-type target is really on screen',
+      firstMatchVisible.inView === true && firstMatchVisible.abovePanel === true, firstMatchVisible);
+
+    await extEval(`chrome.storage.sync.set({ scrollOnType: false })`, true);
+    await pageEval(`window.scrollTo({ top: 0, behavior: 'instant' })`);
+    await setQuery('Odstavec 100:');
+    await waitUntil(async () => (await getState()).count === '1', 6000);
+    await sleep(500);
+    const scrollOff = await getState();
+    check('scroll-on-type can be turned off', scrollOff.scrollY < 40, scrollOff.scrollY);
+    await extEval(`chrome.storage.sync.set({ scrollOnType: true, smoothScroll: 'smart' })`, true);
+
+    // Restore the query the next block relies on.
+    await setQuery('hledaná fráze');
+    await waitUntil(async () => (await getState()).count === '101', 8000);
+
     // --- floating panel must not hide the match it scrolls to ------------
     await extEval(`chrome.storage.sync.set({
       position: 'floating', floatX: 380, floatY: 220, floatWidth: 500, floatHeight: 300
@@ -1327,7 +1365,11 @@ async function main() {
       list.scrollTop = 40 * 26;
       list.dispatchEvent(new Event('scroll'));
     })()`);
-    await sleep(250);
+    // Re-rendering the virtual list is deferred to an animation frame, which
+    // headless can throttle; wait for the row instead of guessing a delay.
+    const row40 = await waitUntil(async () => pageEval(`(() => !!document
+      .getElementById('findall-panel-host').shadowRoot.querySelector('.row[data-i="40"]'))()`), 8000);
+    check('scrolling the result list renders the rows there', row40 === true, row40);
     await pageEval(`(() => {
       const root = document.getElementById('findall-panel-host').shadowRoot;
       root.querySelector('.row[data-i="40"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -1383,6 +1425,7 @@ async function main() {
             showMinimap: document.getElementById('showMinimap')?.checked,
             centerContent: document.getElementById('centerContent')?.checked,
             smoothScroll: document.getElementById('smoothScroll')?.value,
+            scrollOnType: document.getElementById('scrollOnType')?.checked,
             centerRowVisible: (() => {
               const row = document.getElementById('centerContentRow');
               return !!row && getComputedStyle(row).display !== 'none';
@@ -1437,6 +1480,24 @@ async function main() {
         centerVis.atFloating.width === true && centerVis.atFloating.height === true,
         centerVis);
       check('options page reflects hover scroll delay', optionsState.hoverScrollDelay === '0', optionsState);
+      check('options page reflects scroll-on-type', optionsState.scrollOnType === true, optionsState);
+
+      // With no stored value the checkbox must fall back to the default (on).
+      await extEval(`chrome.storage.sync.remove('scrollOnType')`, true);
+      try { await optionsCdp.send('Page.enable'); } catch (e) { /* ignore */ }
+      await optionsCdp.send('Page.reload');
+      await sleep(1200);
+      let defaultsChecked = null;
+      for (let i = 0; i < 20; i++) {
+        const r = await optionsCdp.send('Runtime.evaluate', {
+          expression: `document.getElementById('scrollOnType')?.checked === true`,
+          returnByValue: true
+        });
+        defaultsChecked = r.result.value;
+        if (defaultsChecked === true) break;
+        await sleep(150);
+      }
+      check('scroll-on-type is enabled by default', defaultsChecked === true, defaultsChecked);
     }
 
     // --- console errors -------------------------------------------------
