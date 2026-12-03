@@ -405,7 +405,7 @@ async function main() {
         bubbles: true, cancelable: true, composed: true, button: 0, clientX: x, clientY: y
       }));
       window.dispatchEvent(new PointerEvent('pointermove', {
-        bubbles: true, clientX: x + 140, clientY: y + 60
+        bubbles: true, buttons: 1, clientX: x + 140, clientY: y + 60
       }));
       window.dispatchEvent(new PointerEvent('pointerup', {
         bubbles: true, clientX: x + 140, clientY: y + 60
@@ -421,6 +421,46 @@ async function main() {
       Math.abs(Number(dragStored.floatX) - dragged.rect.left) < 3 &&
       Math.abs(Number(dragStored.floatY) - dragged.rect.top) < 3, dragStored);
 
+    // --- the same lost-pointer trap while dragging the header -------------
+    const lostDrag = await pageEval(`(() => {
+      const host = document.getElementById('findall-panel-host');
+      const root = host.shadowRoot;
+      const grip = root.querySelector('.float-grip');
+      const rect = grip.getBoundingClientRect();
+      const box = () => {
+        const r = host.getBoundingClientRect();
+        return { left: Math.round(r.left), top: Math.round(r.top) };
+      };
+      const start = box();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      grip.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, cancelable: true, composed: true, button: 0, buttons: 1,
+        pointerId: 9, clientX: cx, clientY: cy
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, buttons: 1, pointerId: 9, clientX: cx + 40, clientY: cy + 20
+      }));
+      const moved = box();
+      // Released over an iframe: only a plain move with no button arrives.
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, buttons: 0, pointerId: 9, clientX: cx + 250, clientY: cy + 120
+      }));
+      const released = box();
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, buttons: 1, pointerId: 9, clientX: cx + 500, clientY: cy + 300
+      }));
+      return { start, moved, released, afterHover: box() };
+    })()`);
+    check('a lost release stops dragging the panel',
+      Math.abs(lostDrag.moved.left - (lostDrag.start.left + 40)) <= 1 &&
+      Math.abs(lostDrag.released.left - lostDrag.moved.left) <= 1,
+      lostDrag);
+    check('a move after the lost release does not keep dragging',
+      Math.abs(lostDrag.afterHover.left - lostDrag.moved.left) <= 1 &&
+      Math.abs(lostDrag.afterHover.top - lostDrag.moved.top) <= 1,
+      lostDrag);
+
     await pageEval(`(() => {
       const host = document.getElementById('findall-panel-host');
       const root = host.shadowRoot;
@@ -432,7 +472,7 @@ async function main() {
         bubbles: true, cancelable: true, composed: true, button: 0, clientX: x, clientY: y
       }));
       window.dispatchEvent(new PointerEvent('pointermove', {
-        bubbles: true, clientX: x + 80, clientY: y + 50
+        bubbles: true, buttons: 1, clientX: x + 80, clientY: y + 50
       }));
       window.dispatchEvent(new PointerEvent('pointerup', {
         bubbles: true, clientX: x + 80, clientY: y + 50
@@ -448,6 +488,40 @@ async function main() {
     check('floating size is persisted',
       Math.abs(Number(sizeStored.floatWidth) - resized.rect.width) < 4 &&
       Math.abs(Number(sizeStored.floatHeight) - resized.rect.height) < 4, sizeStored);
+
+    // --- a lost pointerup must not leave the resize armed -----------------
+    const lostPointer = await pageEval(`(() => {
+      const host = document.getElementById('findall-panel-host');
+      const root = host.shadowRoot;
+      const resizer = root.getElementById('resizer');
+      const rect = host.getBoundingClientRect();
+      const x = rect.right - 6;
+      const y = rect.bottom - 6;
+      const width = () => host.getBoundingClientRect().width;
+      resizer.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true, cancelable: true, composed: true, button: 0, buttons: 1,
+        pointerId: 7, clientX: x, clientY: y
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, buttons: 1, pointerId: 7, clientX: x + 40, clientY: y + 20
+      }));
+      const during = width();
+      // Released over an iframe: no pointerup ever reached the top window.
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, buttons: 0, pointerId: 7, clientX: x + 200, clientY: y + 100
+      }));
+      const afterRelease = width();
+      // Coming back to the panel with the button up must not resize either.
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, buttons: 1, pointerId: 7, clientX: x + 400, clientY: y + 200
+      }));
+      return { base: rect.width, during, afterRelease, afterHover: width() };
+    })()`);
+    check('a release we never heard about stops the resize',
+      lostPointer.during > lostPointer.base + 20 && lostPointer.afterRelease === lostPointer.during,
+      lostPointer);
+    check('a move after the lost release does not keep resizing',
+      lostPointer.afterHover === lostPointer.during, lostPointer);
 
     // --- narrow floating panel: stable header -----------------------------
     const narrowGeometry = () => pageEval(`(() => {

@@ -1695,6 +1695,11 @@
       window.removeEventListener('pointermove', onMinimapPointerMove, true);
       window.removeEventListener('pointerup', onMinimapPointerUp, true);
       window.removeEventListener('pointercancel', onMinimapPointerUp, true);
+      window.removeEventListener('blur', onMinimapPointerUp, true);
+      if (els) {
+        els.minimap.removeEventListener('lostpointercapture', onMinimapPointerUp, true);
+        try { els.minimap.releasePointerCapture(minimapDrag.pointerId); } catch (e) { /* ignore */ }
+      }
       minimapDrag = null;
     }
     minimapDragged = false;
@@ -1738,16 +1743,27 @@
       rect,
       startY: event.clientY,
       offset: onThumb ? (pointerY - metrics.top) : metrics.thumbHeight / 2,
+      pointerId: event.pointerId,
       dragging: false
     };
 
+    // Keep the pointer on the rail even when it wanders over an iframe.
+    try { els.minimap.setPointerCapture(event.pointerId); } catch (e) { /* ignore */ }
+
+    els.minimap.addEventListener('lostpointercapture', onMinimapPointerUp, true);
     window.addEventListener('pointermove', onMinimapPointerMove, true);
     window.addEventListener('pointerup', onMinimapPointerUp, true);
     window.addEventListener('pointercancel', onMinimapPointerUp, true);
+    window.addEventListener('blur', onMinimapPointerUp, true);
   }
 
   function onMinimapPointerMove(event) {
     if (!minimapDrag) return;
+    if (event.buttons === 0) {
+      // The button was released somewhere we were not told about.
+      onMinimapPointerUp();
+      return;
+    }
     if (!minimapDrag.dragging) {
       if (Math.abs(event.clientY - minimapDrag.startY) < 3) return;
       minimapDrag.dragging = true;
@@ -2073,7 +2089,15 @@
       const hostRect = host.getBoundingClientRect();
       const startWidth = hostRect.width;
       const startHeight = hostRect.height;
+      const pointerId = event.pointerId;
       let current = 0;
+      let finished = false;
+
+      // A page full of iframes steals the pointer: move over a frame and the
+      // top window stops getting pointermove/pointerup, so a resize could both
+      // stall and stay armed. Capturing the pointer keeps the events coming
+      // to the handle wherever the mouse goes.
+      try { els.resizer.setPointerCapture(pointerId); } catch (e) { /* ignore */ }
 
       if (position === 'floating') {
         // Freeze the current spot so resizing does not recentre the panel.
@@ -2082,6 +2106,12 @@
       }
 
       const onMove = (moveEvent) => {
+        if (moveEvent.buttons === 0) {
+          // The button was released where nobody told us (outside the window,
+          // another document). Never keep resizing on a plain hover.
+          onUp();
+          return;
+        }
         if (position === 'bottom') {
           current = clamp(startHeight - (moveEvent.clientY - startY), 140, Math.round(window.innerHeight * 0.9));
           settings.height = current;
@@ -2105,9 +2135,14 @@
       };
 
       const onUp = () => {
+        if (finished) return;
+        finished = true;
         window.removeEventListener('pointermove', onMove, true);
         window.removeEventListener('pointerup', onUp, true);
         window.removeEventListener('pointercancel', onUp, true);
+        window.removeEventListener('blur', onUp, true);
+        els.resizer.removeEventListener('lostpointercapture', onUp, true);
+        try { els.resizer.releasePointerCapture(pointerId); } catch (e) { /* ignore */ }
         if (current > 0) {
           if (position === 'floating') {
             settings.floatX = Math.round(host.getBoundingClientRect().left);
@@ -2119,9 +2154,11 @@
         }
       };
 
+      els.resizer.addEventListener('lostpointercapture', onUp, true);
       window.addEventListener('pointermove', onMove, true);
       window.addEventListener('pointerup', onUp, true);
       window.addEventListener('pointercancel', onUp, true);
+      window.addEventListener('blur', onUp, true);
     });
   }
 
@@ -2148,13 +2185,23 @@
       const rect = host.getBoundingClientRect();
       const maxLeft = Math.max(0, viewportWidth() - rect.width);
       const maxTop = Math.max(0, window.innerHeight - rect.height);
+      const pointerId = event.pointerId;
       let left = rect.left;
       let top = rect.top;
       let moved = false;
+      let finished = false;
+
+      // Same capture as the resizer: without it, dragging the header over an
+      // iframe loses the pointer for good.
+      try { els.toolbar.setPointerCapture(pointerId); } catch (e) { /* ignore */ }
 
       panelRoot.classList.add('dragging');
 
       const onMove = (moveEvent) => {
+        if (moveEvent.buttons === 0) {
+          onUp();
+          return;
+        }
         left = clamp(rect.left + (moveEvent.clientX - startX), 0, maxLeft);
         top = clamp(rect.top + (moveEvent.clientY - startY), 0, maxTop);
         moved = true;
@@ -2163,9 +2210,14 @@
       };
 
       const onUp = () => {
+        if (finished) return;
+        finished = true;
         window.removeEventListener('pointermove', onMove, true);
         window.removeEventListener('pointerup', onUp, true);
         window.removeEventListener('pointercancel', onUp, true);
+        window.removeEventListener('blur', onUp, true);
+        els.toolbar.removeEventListener('lostpointercapture', onUp, true);
+        try { els.toolbar.releasePointerCapture(pointerId); } catch (e) { /* ignore */ }
         panelRoot.classList.remove('dragging');
         if (!moved) return;
         settings.floatX = Math.round(left);
@@ -2173,9 +2225,11 @@
         persistKeys(['floatX', 'floatY']);
       };
 
+      els.toolbar.addEventListener('lostpointercapture', onUp, true);
       window.addEventListener('pointermove', onMove, true);
       window.addEventListener('pointerup', onUp, true);
       window.addEventListener('pointercancel', onUp, true);
+      window.addEventListener('blur', onUp, true);
     });
   }
 
