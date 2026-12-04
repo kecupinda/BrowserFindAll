@@ -12,6 +12,7 @@ UI language automatically.
 
 - Finds **every occurrence** of the phrase in the page text, including phrases split
   across inline elements (e.g. `searched <strong>phrase</strong>`).
+- **Accents do not matter**: typing `parez` also finds `pařez` (can be turned off).
 - Searches **same-origin iframes** too: their matches join the same result list and are
   highlighted inside the frame.
 - Lists the results with the **match number**, the **text before** and **after** it and
@@ -61,14 +62,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Click **Load unpacked** and pick the `dist/brave` folder.
 4. The extension appears in the toolbar; click its icon to open or close the panel.
 
-Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.3.zip`
+Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.4.zip`
 (unpack it and load it as an unpacked extension).
 
 ### Firefox
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on…**.
-3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.3.xpi`.
+3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.4.xpi`.
 
 > Firefox Release does not allow permanent installation of unsigned add-ons. A temporary
 > add-on lasts until the browser restarts. For a permanent install the add-on has to be
@@ -118,6 +119,8 @@ The settings open from the icon in the panel or from the extension menu.
   then step through the matches.
 - **Context length** – how many characters before and after the match are shown.
 - **Show context**, **Highlight all matches**.
+- **Ignore diacritics** – on by default: `parez` also finds `pařez`, `cesky` finds
+  `česky`. Turn it off for exact matching.
 - **Take over Ctrl+F** – disable it if you want the native browser search (then open the
   panel with `Ctrl+Shift+F` or the toolbar icon).
 - **Pre-fill selected text**.

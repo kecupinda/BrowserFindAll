@@ -1353,6 +1353,46 @@ async function main() {
     await setQuery('hledaná fráze');
     await waitUntil(async () => (await getState()).count === '101', 8000);
 
+    // --- diacritics-insensitive search -----------------------------------
+    await extEval(`chrome.storage.sync.set({ ignoreDiacritics: true, highlightAll: true })`, true);
+    await sleep(300);
+    // Start from an empty list: a stale count from the previous query would
+    // make the wait below pass before the accented search even runs.
+    await setQuery('');
+    await waitUntil(async () => (await getState()).count === '', 4000);
+    await setQuery('hledana fraze');
+    const plainQuery = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '101' ? s : null;
+    }, 8000);
+    check('search ignores diacritics', !!plainQuery, plainQuery && plainQuery.count);
+
+    const accented = await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const mark = root.querySelector('.row[data-i="0"] .m');
+      const ranges = CSS.highlights.get('findall-all');
+      const list = ranges ? [...ranges] : [];
+      return {
+        mark: mark ? mark.textContent : null,
+        count: list.length,
+        first: list.length ? list[0].toString() : null,
+        allAccented: list.length === 101 && list.every((r) => /[áčďéěíňóřšťúůýž]/i.test(r.toString()))
+      };
+    })()`);
+    check('the result and the highlight keep the accented page text',
+      accented.mark === 'hledaná fráze' && accented.first === 'hledaná fráze' &&
+      accented.allAccented === true, accented);
+
+    await extEval(`chrome.storage.sync.set({ ignoreDiacritics: false })`, true);
+    const strictMatch = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '' && s.emptyHidden === false ? s : null;
+    }, 6000);
+    check('diacritics can be matched exactly again', !!strictMatch, strictMatch && strictMatch.count);
+
+    await extEval(`chrome.storage.sync.set({ ignoreDiacritics: true })`, true);
+    await sleep(300);
+
     // --- floating panel must not hide the match it scrolls to ------------
     await extEval(`chrome.storage.sync.set({
       position: 'floating', floatX: 380, floatY: 220, floatWidth: 500, floatHeight: 300
@@ -1426,6 +1466,7 @@ async function main() {
             centerContent: document.getElementById('centerContent')?.checked,
             smoothScroll: document.getElementById('smoothScroll')?.value,
             scrollOnType: document.getElementById('scrollOnType')?.checked,
+            ignoreDiacritics: document.getElementById('ignoreDiacritics')?.checked,
             centerRowVisible: (() => {
               const row = document.getElementById('centerContentRow');
               return !!row && getComputedStyle(row).display !== 'none';
@@ -1481,23 +1522,28 @@ async function main() {
         centerVis);
       check('options page reflects hover scroll delay', optionsState.hoverScrollDelay === '0', optionsState);
       check('options page reflects scroll-on-type', optionsState.scrollOnType === true, optionsState);
+      check('options page reflects diacritics setting', optionsState.ignoreDiacritics === true, optionsState);
 
-      // With no stored value the checkbox must fall back to the default (on).
-      await extEval(`chrome.storage.sync.remove('scrollOnType')`, true);
+      // With no stored value the checkboxes must fall back to the defaults (on).
+      await extEval(`chrome.storage.sync.remove(['scrollOnType', 'ignoreDiacritics'])`, true);
       try { await optionsCdp.send('Page.enable'); } catch (e) { /* ignore */ }
       await optionsCdp.send('Page.reload');
       await sleep(1200);
       let defaultsChecked = null;
       for (let i = 0; i < 20; i++) {
         const r = await optionsCdp.send('Runtime.evaluate', {
-          expression: `document.getElementById('scrollOnType')?.checked === true`,
+          expression: `({ scroll: document.getElementById('scrollOnType')?.checked,
+            diacritics: document.getElementById('ignoreDiacritics')?.checked })`,
           returnByValue: true
         });
         defaultsChecked = r.result.value;
-        if (defaultsChecked === true) break;
+        if (defaultsChecked && defaultsChecked.scroll === true && defaultsChecked.diacritics === true) break;
         await sleep(150);
       }
-      check('scroll-on-type is enabled by default', defaultsChecked === true, defaultsChecked);
+      check('scroll-on-type is enabled by default',
+        !!defaultsChecked && defaultsChecked.scroll === true, defaultsChecked);
+      check('ignoring diacritics is enabled by default',
+        !!defaultsChecked && defaultsChecked.diacritics === true, defaultsChecked);
     }
 
     // --- console errors -------------------------------------------------

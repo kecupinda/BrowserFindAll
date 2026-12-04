@@ -14,6 +14,7 @@ uživatelského rozhraní prohlížeče.
 
 - Najde **všechny výskyty** hledané fráze v textu stránky (i napříč inline elementy,
   např. `hledaná <strong>fráze</strong>`).
+- **Diakritika nevadí**: dotaz `parez` najde i `pařez` (dá se vypnout).
 - Prohledává i **vnořené rámce (iframe) ze stejného webu** – výsledky z nich se slijí
   do jednoho seznamu a zvýrazní se přímo v rámci.
 - Výsledky zobrazí jako seznam s **číslem výskytu**, **textem před** a **textem za**
@@ -63,14 +64,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Klikněte na **Načíst rozbalené** a vyberte složku `dist/brave`.
 4. Rozšíření se objeví na liště; kliknutím na ikonu otevřete/zavřete panel.
 
-Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.3.zip`
+Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.4.zip`
 (rozbalte jej a načtěte jako rozbalené rozšíření).
 
 ### Firefox
 
 1. Otevřete `about:debugging#/runtime/this-firefox`.
 2. Klikněte na **Načíst dočasný doplněk…** (Load Temporary Add-on).
-3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.3.xpi`.
+3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.4.xpi`.
 
 > Firefox Release nedovoluje trvalou instalaci nepodepsaných doplňků. Dočasný doplněk
 > vydrží do restartu prohlížeče. Pro trvalou instalaci je potřeba doplněk podepsat
@@ -119,6 +120,8 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
   pak slouží k procházení výskytů.
 - **Délka kontextu** – kolik znaků před a za výskytem se zobrazí.
 - **Zobrazovat kontext**, **Zvýraznit všechny výskyty**.
+- **Ignorovat diakritiku** – výchozí stav je zapnuto: `parez` najde i `pařez`,
+  `cesky` najde `česky`. Vypněte pro přesné hledání.
 - **Převzít Ctrl+F** – vypněte, pokud chcete používat nativní hledání prohlížeče
   (panel pak otevřete přes `Ctrl+Shift+F` nebo ikonu).
 - **Předvyplnit označený text**.

@@ -15,6 +15,7 @@
     showContext: true,
     caseSensitive: false,
     wholeWord: false,
+    ignoreDiacritics: true,
     regex: false,
     highlightAll: true,
     interceptCtrlF: true,
@@ -43,6 +44,7 @@
     contextChars: document.getElementById('contextChars'),
     contextCharsOut: document.getElementById('contextCharsOut'),
     showContext: document.getElementById('showContext'),
+    ignoreDiacritics: document.getElementById('ignoreDiacritics'),
     highlightAll: document.getElementById('highlightAll'),
     showMinimap: document.getElementById('showMinimap'),
     centerContent: document.getElementById('centerContent'),
@@ -190,6 +192,7 @@
     fields.contextCharsOut.textContent = formatChars(settings.contextChars);
 
     fields.showContext.checked = !!settings.showContext;
+    fields.ignoreDiacritics.checked = !!settings.ignoreDiacritics;
     fields.highlightAll.checked = !!settings.highlightAll;
     fields.showMinimap.checked = !!settings.showMinimap;
     fields.centerContent.checked = !!settings.centerContent;
@@ -223,6 +226,7 @@
       position: selectedPosition(),
       contextChars: Number(fields.contextChars.value),
       showContext: fields.showContext.checked,
+      ignoreDiacritics: fields.ignoreDiacritics.checked,
       highlightAll: fields.highlightAll.checked,
       showMinimap: fields.showMinimap.checked,
       centerContent: fields.centerContent.checked,
@@ -296,6 +300,7 @@
   fields.maxMatches.addEventListener('input', handleChange);
   fields.theme.addEventListener('change', handleChange);
   fields.showContext.addEventListener('change', handleChange);
+  fields.ignoreDiacritics.addEventListener('change', handleChange);
   fields.highlightAll.addEventListener('change', handleChange);
   fields.showMinimap.addEventListener('change', handleChange);
   fields.centerContent.addEventListener('change', handleChange);

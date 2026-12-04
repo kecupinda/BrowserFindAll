@@ -67,6 +67,8 @@
   "contextCharsHint": { "message": "How many characters before and after a match are shown in the results." },
   "showContextTitle": { "message": "Show context" },
   "showContextDesc": { "message": "Show text before and after the match in the results." },
+  "ignoreDiacriticsTitle": { "message": "Ignore diacritics" },
+  "ignoreDiacriticsDesc": { "message": "Search treats accented and plain letters alike, so “parez” also finds “pařez”. Turn it off to match exactly." },
   "highlightAllTitle": { "message": "Highlight all matches" },
   "highlightAllDesc": { "message": "All matches on the page will be highlighted in yellow." },
   "showMinimapTitle": { "message": "Show document map" },

@@ -22,9 +22,10 @@ extension does happens locally in your browser.
 
 The extension saves only your own preferences, using the browser's built-in storage API:
 panel position and size, theme, context length, the search toggles (match case, whole
-words, regular expression, highlight all), the Ctrl+F takeover, pre-filling the selected
-text, the scroll-on-type and hover-scroll options with the hover delay, minimap
-visibility, centered layout, smooth scrolling and the maximum number of matches.
+words, regular expression, highlight all), diacritics sensitivity, the Ctrl+F takeover,
+pre-filling the selected text, the scroll-on-type and hover-scroll options with the hover
+delay, minimap visibility, centered layout, smooth scrolling and the maximum number of
+matches.
 
 On Chrome and Brave these preferences may be synced across your devices through your own
 browser account (`chrome.storage.sync`). That sync is handled by the browser and your

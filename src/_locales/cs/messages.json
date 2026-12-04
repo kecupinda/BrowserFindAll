@@ -67,6 +67,8 @@
   "contextCharsHint": { "message": "Kolik znaků před a za nalezenou frází se zobrazí v seznamu výsledků." },
   "showContextTitle": { "message": "Zobrazovat kontext" },
   "showContextDesc": { "message": "Ve výsledcích ukazovat text před a za hledanou frází." },
+  "ignoreDiacriticsTitle": { "message": "Ignorovat diakritiku" },
+  "ignoreDiacriticsDesc": { "message": "Hledání nerozlišuje háčky a čárky, takže dotaz „parez“ najde i „pařez“. Vypněte, pokud chcete rozlišovat přesně." },
   "highlightAllTitle": { "message": "Zvýraznit všechny výskyty" },
   "highlightAllDesc": { "message": "Všechny nalezené fráze na stránce budou zvýrazněné žlutě." },
   "showMinimapTitle": { "message": "Zobrazit mapu dokumentu" },

@@ -27,6 +27,7 @@
     showContext: true,
     caseSensitive: false,
     wholeWord: false,
+    ignoreDiacritics: true,
     regex: false,
     highlightAll: true,
     interceptCtrlF: true,
@@ -55,6 +56,9 @@
   const SEARCH_DELAY = 150;
   const MUTATION_DELAY = 600;
   const XHTML_NS = 'http://www.w3.org/1999/xhtml';
+  // Combining marks left over after canonical decomposition of accented letters.
+  const MARKS_RE = /\p{M}+/gu;
+  const NON_ASCII_RE = /[^\x00-\x7F]/;
 
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'TITLE', 'META', 'LINK',
@@ -389,9 +393,12 @@
     if (changed.showMinimap) applyMinimapVisibility();
     if (changed.theme) scheduleMinimap(false);
     if (changed.scrollOnHover && !settings.scrollOnHover) cancelHoverScroll();
+    // The normalised copies are built together with the index.
+    if (changed.ignoreDiacritics) indexDirty = true;
 
     if (changed.caseSensitive || changed.wholeWord || changed.regex ||
-        changed.contextChars || changed.showContext || changed.maxMatches) {
+        changed.ignoreDiacritics || changed.contextChars || changed.showContext ||
+        changed.maxMatches) {
       runSearch(currentQuery(), { keepActive: true, keepScroll: true });
     } else if (changed.highlightAll) {
       refreshAllHighlight();
@@ -510,7 +517,83 @@
       }
     }
 
+    // Only blocks that contain non-ASCII text need a normalised copy (and the
+    // offset map back to the real text), so ASCII-only pages pay nothing.
+    if (settings.ignoreDiacritics) {
+      for (const block of blocks) block.norm = normalizeBlockText(block.text);
+    }
+
     index = { blocks, docs: ordered };
+  }
+
+  // "parez" should find "pařez": compare a canonical form with the combining
+  // marks stripped. Offsets are translated back through the per-block map so
+  // highlights and the result snippets still quote the real page text.
+  function stripDiacritics(value) {
+    try {
+      return value.normalize('NFD').replace(MARKS_RE, '');
+    } catch (e) {
+      return value;
+    }
+  }
+
+  // Accented characters repeat a lot in real text; normalising each distinct
+  // code unit once keeps a full index build cheap.
+  const NORMALIZE_CACHE = new Map();
+
+  function baseChars(code) {
+    let base = NORMALIZE_CACHE.get(code);
+    if (base === undefined) {
+      base = stripDiacritics(String.fromCharCode(code));
+      NORMALIZE_CACHE.set(code, base);
+    }
+    return base;
+  }
+
+  function normalizeBlockText(text) {
+    if (!NON_ASCII_RE.test(text)) return null;
+    const parts = [];
+    const starts = [];
+    const ends = [];
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (code < 128) {
+        parts.push(text.charAt(i));
+        starts.push(i);
+        ends.push(i + 1);
+        continue;
+      }
+      const base = baseChars(code);
+      if (!base) {
+        // A standalone combining mark belongs to the character before it.
+        if (ends.length) ends[ends.length - 1] = i + 1;
+        continue;
+      }
+      for (let k = 0; k < base.length; k++) {
+        parts.push(base.charAt(k));
+        starts.push(i);
+        ends.push(i + 1);
+      }
+    }
+    const normText = parts.join('');
+    // Signs that do not decompose (dashes, quotes, currency, emoji) leave the
+    // text untouched; such blocks need no map at all.
+    if (normText === text) return null;
+    return { text: normText, starts, ends };
+  }
+
+  function searchedText(block) {
+    return settings.ignoreDiacritics && block.norm ? block.norm.text : block.text;
+  }
+
+  function originalRange(block, start, end) {
+    const norm = block.norm;
+    if (!settings.ignoreDiacritics || !norm) return { start, end };
+    const mappedStart = start < norm.starts.length ? norm.starts[start] : block.text.length;
+    const mappedEnd = end > 0
+      ? norm.ends[Math.min(end, norm.ends.length) - 1]
+      : mappedStart;
+    return { start: mappedStart, end: Math.max(mappedStart, mappedEnd) };
   }
 
   function locateInBlock(block, offset) {
@@ -556,17 +639,18 @@
   // True when the match limit cut the list short, i.e. another match exists.
   function hasMoreMatches(regex, block, blockIndex) {
     try {
-      if (regex.exec(block.text) !== null) return true;
+      if (regex.exec(searchedText(block)) !== null) return true;
     } catch (e) {
       return true;
     }
     const blocks = (index && index.blocks) || [];
     for (let i = blockIndex + 1; i < blocks.length; i++) {
       const next = blocks[i];
-      if (!next.text) continue;
+      const nextText = searchedText(next);
+      if (!nextText) continue;
       regex.lastIndex = 0;
       try {
-        if (regex.exec(next.text) !== null) return true;
+        if (regex.exec(nextText) !== null) return true;
       } catch (e) {
         return true;
       }
@@ -594,7 +678,7 @@
 
     let regex;
     try {
-      regex = compileQuery(query);
+      regex = compileQuery(settings.ignoreDiacritics ? stripDiacritics(query) : query);
     } catch (e) {
       matcherError = t('invalidRegex');
       results = [];
@@ -614,20 +698,24 @@
     outer:
     for (let blockIndex = 0; blockIndex < index.blocks.length; blockIndex++) {
       const block = index.blocks[blockIndex];
-      if (!block.text) continue;
+      const sourceText = searchedText(block);
+      if (!sourceText) continue;
 
       regex.lastIndex = 0;
       let match;
-      while ((match = regex.exec(block.text)) !== null) {
+      while ((match = regex.exec(sourceText)) !== null) {
         const raw = match[0];
         if (!raw.length) {
           regex.lastIndex = match.index + 1;
-          if (regex.lastIndex > block.text.length) break;
+          if (regex.lastIndex > sourceText.length) break;
           continue;
         }
 
-        const start = match.index;
-        const end = start + raw.length;
+        // The match runs over the normalised text; map it back so the range,
+        // the snippet and the context quote the characters on the page.
+        const mapped = originalRange(block, match.index, match.index + raw.length);
+        const start = mapped.start;
+        const end = mapped.end;
         const startPos = locateInBlock(block, start);
         const endPos = locateInBlock(block, end);
         if (!startPos || !endPos) {
@@ -656,7 +744,7 @@
           range,
           start,
           end,
-          text: displayText(raw),
+          text: displayText(block.text.slice(start, end)),
           before: displayText(beforeRaw).trim(),
           after: displayText(afterRaw).trim(),
           beforeSpace: start > 0 && /\s/.test(block.text.charAt(start - 1)),
@@ -2030,11 +2118,25 @@
 
     els.results.addEventListener('scroll', () => {
       if (listScrollRaf) return;
-      listScrollRaf = requestAnimationFrame(() => {
+      let done = false;
+      const render = () => {
+        if (done) return;
+        done = true;
         listScrollRaf = 0;
-        if (hoveredIndex >= 0) setHovered(-1);
+        if (!els) return;
         renderRows();
-      });
+        // Drop the hover state only if that row is no longer rendered; a late
+        // frame must not clear a hover that started after the scroll.
+        if (hoveredIndex >= 0 &&
+            !els.spacer.querySelector('.row[data-i="' + hoveredIndex + '"]')) {
+          setHovered(-1);
+        }
+      };
+      listScrollRaf = requestAnimationFrame(render);
+      // Animation frames pause in background tabs (and in headless runs), and a
+      // pending one would keep the guard set forever. Render on a timer as a
+      // fallback so the virtual list never stays on stale rows.
+      setTimeout(render, 48);
     }, { passive: true });
 
     els.results.addEventListener('mousedown', (event) => {
