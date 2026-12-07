@@ -113,6 +113,7 @@
   let query = '';
   let matcherError = '';
   let truncatedResults = false;
+  let pdfDocsSkipped = false;
 
   let searchTimer = 0;
   let composing = false;
@@ -219,6 +220,44 @@
     };
     walk(document, 0);
     return docs;
+  }
+
+  /*
+   * PDF is a dead end for an in-page index: the browser's viewer is a plugin
+   * (no text in the DOM) and PDF.js only puts the pages it has rendered into
+   * the text layer. Indexing those would report a random slice of the document
+   * as "all matches", so such documents are left alone and the viewer's own
+   * find is used instead.
+   */
+  let PDF_DOC_CACHE = new WeakMap();
+  // The PDF.js viewer markup. Page globals (PDFViewerApplication) are not
+  // visible from a content script's isolated world, so this is DOM-only.
+  const PDF_VIEWER_SELECTOR = '#viewer.pdfViewer, #viewerContainer .pdfViewer, .pdfViewer .page';
+
+  function detectPdf(doc) {
+    if (!doc) return false;
+    try {
+      if (doc.contentType === 'application/pdf') return true;
+      if (doc.querySelector && doc.querySelector(PDF_VIEWER_SELECTOR)) return true;
+    } catch (e) {
+      // A document we cannot inspect is treated as a normal page.
+    }
+    return false;
+  }
+
+  function isPdfDocument(doc) {
+    if (!doc) return false;
+    const cached = PDF_DOC_CACHE.get(doc);
+    if (cached !== undefined) return cached;
+    const pdf = detectPdf(doc);
+    PDF_DOC_CACHE.set(doc, pdf);
+    return pdf;
+  }
+
+  // The top document is checked live: a PDF viewer may initialise after the
+  // first index build, and a stale answer would bring back partial results.
+  function isPdfContext() {
+    return detectPdf(document);
   }
 
   function currentDocs() {
@@ -493,9 +532,22 @@
 
   function buildIndex() {
     indexDirty = false;
+    // A PDF viewer may have been replaced or initialised since the last walk;
+    // re-detect once per build, the result is cached for the rest of the work.
+    PDF_DOC_CACHE = new WeakMap();
 
     const blocks = [];
-    const docs = frameDocuments();
+    const allDocs = frameDocuments();
+    const docs = [];
+    pdfDocsSkipped = false;
+    for (const doc of allDocs) {
+      const pdf = doc === document ? isPdfContext() : isPdfDocument(doc);
+      if (pdf) {
+        pdfDocsSkipped = true;
+        continue;
+      }
+      docs.push(doc);
+    }
 
     // Results should follow the page, not the DOM order of the iframe tags:
     // sort documents by where their frame sits in the top window.
@@ -669,6 +721,15 @@
     matcherError = '';
     truncatedResults = false;
 
+    // PDF viewers either hide the text (browser plugin) or expose only the
+    // pages they have rendered (PDF.js), so any result list would be a lie.
+    if (isPdfContext()) {
+      results = [];
+      activeIndex = -1;
+      updateAfterSearch({ resetScroll: true });
+      return;
+    }
+
     if (!query || !query.trim()) {
       results = [];
       activeIndex = -1;
@@ -836,6 +897,13 @@
 
   function updateEmptyState() {
     if (!els) return;
+    if (isPdfContext()) {
+      els.empty.hidden = false;
+      els.empty.classList.remove('error');
+      els.emptyTitle.textContent = t('pdfTitle');
+      els.emptyHint.textContent = t('pdfHint');
+      return;
+    }
     if (matcherError) {
       els.empty.hidden = false;
       els.empty.classList.add('error');
@@ -855,7 +923,9 @@
     } else {
       els.emptyTitle.textContent = t('noResults');
       const shown = query.length > 60 ? query.slice(0, 60) + '…' : query;
-      els.emptyHint.textContent = t('noResultsHint', [shown]);
+      let hint = t('noResultsHint', [shown]);
+      if (pdfDocsSkipped) hint += ' ' + t('pdfSkippedHint');
+      els.emptyHint.textContent = hint;
     }
   }
 
@@ -2678,7 +2748,7 @@
 
   function syncFrameObservers() {
     if (!mutationObserver) return;
-    const docs = frameDocuments().filter((doc) => doc && doc !== document);
+    const docs = frameDocuments().filter((doc) => doc && doc !== document && !isPdfDocument(doc));
 
     // Drop observers for frames that are gone, otherwise long-lived tabs keep
     // watching detached documents.
@@ -2798,6 +2868,8 @@
         focusQueryInput();
         return;
       }
+      // Let the PDF viewer's own find handle Ctrl+F; it searches every page.
+      if (isPdfContext()) return;
       if (!settings.interceptCtrlF) return;
       event.preventDefault();
       event.stopPropagation();

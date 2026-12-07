@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Find All – PDF viewer frame</title>
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; padding: 16px; }
+  .page { margin-bottom: 12px; }
+  .textLayer { background: #fffbe6; padding: 8px; }
+</style>
+</head>
+<body>
+  <!-- Mimics the markup of the PDF.js viewer: only rendered pages carry text. -->
+  <div id="viewerContainer">
+    <div id="viewer" class="pdfViewer">
+      <div class="page" data-page-number="1">
+        <div class="textLayer"><span>hledaná fráze v PDF</span></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

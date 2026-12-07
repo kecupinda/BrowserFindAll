@@ -49,6 +49,9 @@
       return;
     }
     if (!intercept) return;
+    // PDF viewers own Ctrl+F and can search the whole file; relaying the key to
+    // our panel would only see the pages they happen to have rendered.
+    if (isPdfFrame()) return;
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
     const key = event.key;
     if (key !== 'f' && key !== 'F') return;
@@ -59,6 +62,18 @@
     } catch (e) {
       // Ignore; the browser keeps its own behaviour.
     }
+  }
+
+  function isPdfFrame() {
+    try {
+      if (document.contentType === 'application/pdf') return true;
+      if (document.querySelector('#viewer.pdfViewer, #viewerContainer .pdfViewer, .pdfViewer .page')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore.
+    }
+    return false;
   }
 
   try {

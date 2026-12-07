@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Find All – celoobrazovkový PDF prohlížeč</title>
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; }
+  #viewerContainer { height: 100vh; overflow: auto; }
+  .page { margin: 16px; }
+  .textLayer { background: #fffbe6; padding: 8px; }
+</style>
+</head>
+<body>
+  <!-- A stand-alone PDF.js viewer page: the whole document is the viewer. -->
+  <div id="viewerContainer">
+    <div id="viewer" class="pdfViewer">
+      <div class="page" data-page-number="1">
+        <div class="textLayer"><span>hledaná fráze v PDF</span></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

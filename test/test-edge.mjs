@@ -1433,6 +1433,124 @@ async function main() {
     })`, true);
     await sleep(300);
 
+    // --- PDF: a viewer exposes only part of the file, so leave it alone ----
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-pdfviewer.html' });
+    await sleep(1200);
+    await refreshExtensionContext();
+    await extEval(`chrome.storage.sync.set({
+      position: 'bottom', height: 300, showMinimap: false, maxMatches: 5000,
+      smoothScroll: 'never', scrollOnType: false, ignoreDiacritics: true
+    })`, true);
+    await sleep(300);
+
+    await key('f', 'KeyF', 2);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    });
+    await setQuery('hledaná fráze');
+    const withoutPdf = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '1' ? s : null;
+    }, 8000);
+    check('a PDF.js frame is left out of the index', !!withoutPdf, withoutPdf && withoutPdf.count);
+
+    await setQuery('v PDF');
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '' && s.emptyHidden === false ? s : null;
+    }, 6000);
+    const pdfHint = await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return {
+        title: root.getElementById('empty-title').textContent,
+        hint: root.getElementById('empty-hint').textContent
+      };
+    })()`);
+    check('the empty state mentions the skipped PDF', /PDF/.test(pdfHint.hint), pdfHint);
+
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.getElementById('close').click();
+    })()`);
+    await sleep(300);
+    const pdfFrameCancelled = await pageEval(`(() => {
+      const frame = document.getElementById('pdfFrame');
+      const doc = frame && frame.contentDocument;
+      if (!doc) return 'no-document';
+      const event = new KeyboardEvent('keydown', {
+        key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true
+      });
+      return doc.dispatchEvent(event) ? 'not-cancelled' : 'cancelled';
+    })()`);
+    check('Ctrl+F inside a PDF frame is left to the viewer',
+      pdfFrameCancelled === 'not-cancelled', pdfFrameCancelled);
+    await sleep(700);
+    const pdfFrameState = await getState();
+    check('Ctrl+F inside a PDF frame does not open the panel',
+      pdfFrameState.display !== 'block', pdfFrameState.display);
+
+    // --- a whole page that is a PDF viewer -------------------------------
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-pdfpage.html' });
+    await sleep(1200);
+    await refreshExtensionContext();
+    const pdfPageCtrlF = await pageEval(`(() => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true
+      });
+      document.dispatchEvent(event);
+      const host = document.getElementById('findall-panel-host');
+      return {
+        cancelled: event.defaultPrevented,
+        shown: !!host && host.style.display === 'block'
+      };
+    })()`);
+    check('Ctrl+F on a PDF viewer page is left to the viewer',
+      pdfPageCtrlF.cancelled === false && pdfPageCtrlF.shown === false, pdfPageCtrlF);
+
+    await extEval(`chrome.runtime.sendMessage({ type: 'FINDALL_CTRL_F_IN_FRAME' })`, true);
+    const pdfPanel = await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    }, 6000);
+    const pdfMessage = await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return {
+        title: root.getElementById('empty-title').textContent,
+        hint: root.getElementById('empty-hint').textContent
+      };
+    })()`);
+    check('the panel explains that PDFs are not searched',
+      !!pdfPanel && /PDF/.test(pdfMessage.title) && pdfMessage.hint.length > 20, pdfMessage);
+
+    // --- a PDF opened directly by the browser ----------------------------
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-doc.pdf' });
+    await sleep(2500);
+    const realPdf = await pageEval(`(() => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true
+      });
+      document.dispatchEvent(event);
+      const host = document.getElementById('findall-panel-host');
+      return {
+        contentType: document.contentType,
+        cancelled: event.defaultPrevented,
+        shown: !!host && host.style.display === 'block'
+      };
+    })()`);
+    check('the browser renders the file as a PDF and keeps Ctrl+F',
+      realPdf.contentType === 'application/pdf' && realPdf.cancelled === false &&
+      realPdf.shown === false, realPdf);
+
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo.html' });
+    await sleep(1200);
+    await refreshExtensionContext();
+
+    await extEval(`chrome.storage.sync.set({
+      position: 'right', width: 460, height: 300, smoothScroll: 'smart', scrollOnType: true
+    })`, true);
+    await sleep(300);
+
     // --- options page ---------------------------------------------------
     await extEval(`chrome.storage.sync.set({ showMinimap: true, centerContent: true })`, true);
     await sleep(800);

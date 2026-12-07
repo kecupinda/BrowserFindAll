@@ -64,14 +64,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Klikněte na **Načíst rozbalené** a vyberte složku `dist/brave`.
 4. Rozšíření se objeví na liště; kliknutím na ikonu otevřete/zavřete panel.
 
-Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.4.zip`
+Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.5.zip`
 (rozbalte jej a načtěte jako rozbalené rozšíření).
 
 ### Firefox
 
 1. Otevřete `about:debugging#/runtime/this-firefox`.
 2. Klikněte na **Načíst dočasný doplněk…** (Load Temporary Add-on).
-3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.4.xpi`.
+3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.5.xpi`.
 
 > Firefox Release nedovoluje trvalou instalaci nepodepsaných doplňků. Dočasný doplněk
 > vydrží do restartu prohlížeče. Pro trvalou instalaci je potřeba doplněk podepsat
@@ -156,7 +156,10 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 
 - Hledá se v **hlavním dokumentu i ve vnořených rámcích ze stejného webu**. Rámce
   z cizí domény prohlížeč nedovolí číst, ty se přeskakují (stejně jako dřív).
-- Neprohledává se text v **uzavřeném shadow DOM** a v `canvas`/PDF prohlížeči.
+- Neprohledává se text v **uzavřeném shadow DOM**, v `canvas` ani v **PDF**. PDF
+  prohlížeč text buď úplně skryje, nebo zpřístupní jen stránky, které právě vykreslil;
+  rozšíření proto u PDF zobrazí krátké vysvětlení, vložené PDF přeskočí a `Ctrl+F`
+  nechá prohlížeči PDF, jehož hledání projde celý soubor.
 - Vynechává se text ve skrytých prvcích, formulářových polích (`input`, `textarea`),
   skriptech a podobně – stejně jako nativní hledání.
 - Fráze, která by přesahovala mezi dva samostatné bloky (např. mezi dva odstavce),
@@ -190,6 +193,7 @@ manifests/
 dist/                výstup buildu (brave/, firefox/, ZIPy, XPI)
 test/                ukázková stránka a automatické testy
 build.ps1            sestaví dist/ a ZIPy
+CHANGELOG.md         historie vydání
 ```
 
 ## Vývoj a build
@@ -238,6 +242,10 @@ Rozšíření používá:
 
 Data se nikam neposílají; vše běží lokálně v prohlížeči. Úplné zásady ochrany soukromí
 jsou v [PRIVACY.md](PRIVACY.md).
+
+## Historie změn
+
+Co se změnilo v jednotlivých vydáních, je v [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

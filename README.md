@@ -62,14 +62,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Click **Load unpacked** and pick the `dist/brave` folder.
 4. The extension appears in the toolbar; click its icon to open or close the panel.
 
-Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.4.zip`
+Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.5.zip`
 (unpack it and load it as an unpacked extension).
 
 ### Firefox
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on…**.
-3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.4.xpi`.
+3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.5.xpi`.
 
 > Firefox Release does not allow permanent installation of unsigned add-ons. A temporary
 > add-on lasts until the browser restarts. For a permanent install the add-on has to be
@@ -154,7 +154,10 @@ The settings open from the icon in the panel or from the extension menu.
 
 - Only the page and its **same-origin frames** are searched. Frames from another origin
   cannot be read by the browser and are skipped.
-- Text in **closed shadow DOM** and in `canvas`/the PDF viewer is not searched.
+- Text in **closed shadow DOM**, in `canvas` and in **PDF files** is not searched. A PDF
+  viewer either hides the text completely or exposes only the pages it has rendered, so
+  the extension shows a short explanation, skips embedded PDFs and leaves `Ctrl+F` to
+  the viewer's own find, which covers the whole file.
 - Text in hidden elements, form fields (`input`, `textarea`), scripts and similar is
   skipped – just like the native search.
 - A phrase spanning two separate blocks (e.g. two paragraphs) is not found; inside one
@@ -187,6 +190,7 @@ manifests/
 dist/                build output (brave/, firefox/, ZIPs, XPI)
 test/                demo pages and automated tests
 build.ps1            builds dist/ and the ZIPs
+CHANGELOG.md         release history
 ```
 
 ## Development and build
@@ -235,6 +239,10 @@ The extension uses:
 
 No data is sent anywhere; everything runs locally in the browser. The full privacy policy
 is in [PRIVACY.md](PRIVACY.md).
+
+## Changelog
+
+What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
