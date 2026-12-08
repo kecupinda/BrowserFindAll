@@ -13,6 +13,8 @@ UI language automatically.
 - Finds **every occurrence** of the phrase in the page text, including phrases split
   across inline elements (e.g. `searched <strong>phrase</strong>`).
 - **Accents do not matter**: typing `parez` also finds `pařez` (can be turned off).
+- Searches the **values of text fields** (`input` and `textarea`) as well, like
+  Chromium's find, and ignores soft hyphens and zero-width characters when matching.
 - Searches **same-origin iframes** too: their matches join the same result list and are
   highlighted inside the frame.
 - Lists the results with the **match number**, the **text before** and **after** it and
@@ -38,8 +40,8 @@ UI language automatically.
   focus is inside an embedded frame.
 - The panel can be docked **bottom, top, right or left**, or left **floating** like a
   window: drag it by its header, drop it anywhere and resize it from the bottom-right
-  corner. It opens at a comfortable 680 × 400 and wraps its header into two rows when
-  you make it narrow.
+  corner. It docks **right by default** and opens at a comfortable 680 × 400 when
+  floating, wrapping its header into two rows when you make it narrow.
 - In the top/bottom panel the whole header sits on **one row** (search toggles, field,
   navigation, settings, close); the side panel keeps two rows.
 - Toggles right in the panel: match case, whole words, regular expression, show context,
@@ -62,14 +64,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Click **Load unpacked** and pick the `dist/brave` folder.
 4. The extension appears in the toolbar; click its icon to open or close the panel.
 
-Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.5.zip`
+Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.6.zip`
 (unpack it and load it as an unpacked extension).
 
 ### Firefox
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on…**.
-3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.5.xpi`.
+3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.6.xpi`.
 
 > Firefox Release does not allow permanent installation of unsigned add-ons. A temporary
 > add-on lasts until the browser restarts. For a permanent install the add-on has to be
@@ -105,9 +107,9 @@ The panel also has these buttons:
 
 The settings open from the icon in the panel or from the extension menu.
 
-- **Panel position** – bottom / top / right / left / floating. The floating panel can be
-  dragged by its header and resized from the bottom-right corner; position and size are
-  remembered.
+- **Panel position** – bottom / top / right / left / floating; **right** is the default.
+  The floating panel can be dragged by its header and resized from the bottom-right
+  corner; position and size are remembered.
 - **Panel height / width** – default size; you can also change it by dragging the edge.
 - **Center panel content** – enabled by default, shown only for the top and bottom
   positions. The panel keeps the full window width; only its content is limited to
@@ -158,8 +160,11 @@ The settings open from the icon in the panel or from the extension menu.
   viewer either hides the text completely or exposes only the pages it has rendered, so
   the extension shows a short explanation, skips embedded PDFs and leaves `Ctrl+F` to
   the viewer's own find, which covers the whole file.
-- Text in hidden elements, form fields (`input`, `textarea`), scripts and similar is
-  skipped – just like the native search.
+- Text in hidden elements (`display:none`, `visibility:hidden`, the `hidden` attribute,
+  `inert`), scripts and similar is skipped – just like the native search.
+- A match inside a **text field** cannot be painted yellow (the Highlight API cannot style
+  field text); the field is scrolled to and the match is selected in it. Password and
+  hidden fields, placeholders and `<select>` options are not searched.
 - A phrase spanning two separate blocks (e.g. two paragraphs) is not found; inside one
   block (even across inline elements) it is.
 - The side panel **overlays** the page (like a sidebar). If that bothers you, use the

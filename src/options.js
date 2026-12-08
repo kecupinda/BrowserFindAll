@@ -6,7 +6,7 @@
   const api = (typeof browser !== 'undefined' && browser && browser.runtime) ? browser : chrome;
 
   const DEFAULTS = Object.freeze({
-    position: 'bottom',
+    position: 'right',
     width: 460,
     height: 300,
     floatWidth: 680,

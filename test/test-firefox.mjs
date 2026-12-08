@@ -112,6 +112,7 @@ async function main() {
         rect: rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom } : null,
         innerWidth: window.innerWidth,
         innerHeight: window.innerHeight,
+        clientWidth: document.documentElement.clientWidth,
         count: root && root.getElementById('count')?.textContent,
         countTitle: root && root.getElementById('count')?.title,
         rowCount: rows.length,
@@ -167,12 +168,10 @@ async function main() {
     await m.pressCombo('\uE009', 'f');
     let state = await waitForState((s) => s.host && s.display === 'block');
     check('Ctrl+F opened the panel', state.host && state.display === 'block', state.display);
-    check('panel docked at the bottom', state.position === 'bottom' &&
-      state.rect.bottom <= state.innerHeight + 1 &&
-      state.rect.bottom > state.innerHeight - 30 &&
-      state.rect.width <= state.innerWidth + 1,
+    check('panel docks right by default', state.position === 'right' &&
+      Math.abs(state.rect.right - state.clientWidth) < 2 &&
+      state.rect.width > 200,
       state.rect);
-    check('panel has default height', Math.abs(state.rect.height - 300) <= 2, state.rect.height);
 
     // --- typing + keyboard isolation ------------------------------------
     await m.script(`(() => {
@@ -241,9 +240,11 @@ async function main() {
     state = await getState();
     check('clicking a result scrolls the page in Firefox', state.scrollY > 500, state.scrollY);
     check('clicked result becomes active in Firefox', /\/16$/.test(state.count || ''), state.count);
-    check('last match is scrolled above the bottom panel in Firefox',
-      state.activeRect && state.activeRect.top >= 0 && state.activeRect.bottom <= state.rect.top + 2,
-      { activeRect: state.activeRect, panelTop: state.rect.top });
+    check('last match is scrolled into the visible area in Firefox',
+      state.activeRect && state.activeRect.top >= 0 &&
+      state.activeRect.bottom <= state.innerHeight &&
+      state.activeRect.right <= state.rect.left + 2,
+      { activeRect: state.activeRect, panelLeft: state.rect.left });
     await screenshot('firefox-03-scrolled.png');
 
     // --- context toggle in the panel --------------------------------------

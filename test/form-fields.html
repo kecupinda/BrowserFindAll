@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Find All – formulářová pole</title>
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; margin: 24px; color: #1a1c1f; }
+  p { margin: 0 0 10px; }
+  .gap { height: 1200px; }
+</style>
+</head>
+<body>
+  <h1>Formulářová pole</h1>
+  <p>Běžný text, který hledaná slova neobsahuje.</p>
+
+  <p><input id="text1" type="text" value="forminput-token"></p>
+  <p><input id="jsval" type="text"></p>
+  <p><textarea id="area1" rows="3">formtextarea-token</textarea></p>
+  <p><input id="search1" type="search" value="formsearch-token"></p>
+  <p><input id="email1" type="email" value="formemail-token"></p>
+  <p><input id="number1" type="number" value="4242"></p>
+  <p><input id="pass1" type="password" value="formpassword-token"></p>
+  <input type="hidden" value="formhidden-token">
+  <p><input id="ph1" placeholder="formplaceholder-token"></p>
+  <p><select><option>formselect-token</option></select></p>
+  <div style="display:none"><input value="formdisplaynone-token"></div>
+  <div inert><input value="forminert-token"><span>forminerttext-token</span></div>
+  <p><input id="diacritics1" type="text" value="pařez-input-token"></p>
+
+  <p>soft&shy;hyphen-token a zero&#8203;width-token a pařez-token</p>
+
+  <div class="gap"></div>
+  <p><input id="far1" type="text" value="formfar-token"></p>
+
+  <script>
+    document.getElementById('jsval').value = 'formjsval-token';
+  </script>
+</body>
+</html>

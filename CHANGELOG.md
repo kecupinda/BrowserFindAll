@@ -3,6 +3,30 @@
 All notable changes to **Find All**. The version here is the extension version in
 `manifests/`; the same ZIP/XPI is what goes to the Chrome Web Store and AMO.
 
+## 1.0.6 – 2026-12-08
+
+### Added
+
+- The **values of text fields** are searched, matching Chromium's own find: text-like
+  `<input>` types (`text`, `search`, `url`, `tel`, `email`, `number`) and `<textarea>`,
+  including values filled in by script. Activating such a result scrolls the field into
+  view and selects the match in it; the panel keeps the focus, so Enter and the arrow
+  keys keep walking the list. The match cannot be painted yellow (the Highlight API has
+  no access to field text). Password and hidden fields, placeholders and `<select>`
+  options are not searched.
+- **Soft hyphens and zero-width characters are ignored** when matching, like the
+  browsers do. Text copied from Word or a PDF, which is full of them, now finds its
+  words.
+
+### Changed
+
+- The panel docks **right by default** (was bottom). Existing saved positions are kept.
+
+### Fixed
+
+- **`inert` content is no longer searched.** The browsers exclude it too, so hidden
+  dialogs and menus stop showing up as matches.
+
 ## 1.0.5 – 2026-12-07
 
 ### Changed

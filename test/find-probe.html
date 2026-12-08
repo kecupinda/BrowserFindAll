@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>find probe titletag-token</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; }
+  .pseudo::before { content: "pseudobefore-token"; }
+  .px { margin: 4px 0; }
+</style>
+</head>
+<body>
+  <h1>find probe</h1>
+
+  <p class="px">plain-token</p>
+
+  <p class="px">inline-<b>split-token</b></p>
+
+  <p class="px">blockalpha-token</p>
+  <p class="px">blockbeta-token</p>
+
+  <p class="px">lineone-token<br>linetwo-token</p>
+  <div><span style="display:block">spanone-token</span><span style="display:block">spantwo-token</span></div>
+  <p class="px">multi&nbsp;&nbsp;space-token</p>
+  <p class="px">pařez-token</p>
+
+  <p class="px"><label>input <input id="input1" value="input-token"></label></p>
+  <p class="px"><textarea id="textarea1">textarea-token</textarea></p>
+  <p class="px"><select><option>select-token</option></select></p>
+  <p class="px"><input id="placeholder1" placeholder="placeholder-token"></p>
+  <p class="px"><input id="password1" type="password" value="password-token"></p>
+  <input type="hidden" value="hiddeninput-token">
+  <p class="px"><input id="jsvalue1" type="text"></p>
+
+  <div style="display:none">displaynone-token</div>
+  <div style="visibility:hidden">visibilityhidden-token</div>
+  <div style="opacity:0">opacityzero-token</div>
+  <div style="position:absolute;left:-9999px;top:0">offscreen-token</div>
+  <div style="height:0;overflow:hidden">zeroheight-token</div>
+  <div hidden>hiddenattr-token</div>
+
+  <div id="shadowopen"></div>
+  <div id="shadowclosed"></div>
+
+  <svg width="220" height="40"><text x="0" y="20">svg-token</text></svg>
+
+  <canvas id="canvas1" width="220" height="40"></canvas>
+
+  <div class="pseudo"></div>
+
+  <div style="text-transform:uppercase">transformlower-token</div>
+
+  <img alt="alt-token" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+  <div title="title-token">hover me</div>
+
+  <details><summary>closed details</summary><p>detailsclosed-token</p></details>
+  <details open><summary>open details</summary><p>detailsopen-token</p></details>
+
+  <div contenteditable="true">editable-token</div>
+
+  <p class="px">nbsp&nbsp;token</p>
+  <p class="px">zero&#8203;width-token</p>
+  <p class="px">soft&shy;hyphen-token</p>
+
+  <template><p>template-token</p></template>
+  <noscript>noscript-token</noscript>
+
+  <button>button-token</button>
+  <div inert>inert-token</div>
+
+  <div aria-label="arialabel-token"></div>
+
+  <div style="content-visibility:auto; contain-intrinsic-size: 80px; margin-top: 4000px">
+    cvtoken
+  </div>
+
+  <iframe src="find-probe-frame.html?t=sameorigin-token" width="300" height="30"></iframe>
+  <iframe src="http://127.0.0.1:8766/find-probe-frame.html?t=crossorigin-token" width="300" height="30"></iframe>
+
+  <script>
+    const openHost = document.getElementById('shadowopen');
+    const openRoot = openHost.attachShadow({ mode: 'open' });
+    openRoot.innerHTML = '<span>shadowopen-token</span>';
+
+    const closedHost = document.getElementById('shadowclosed');
+    const closedRoot = closedHost.attachShadow({ mode: 'closed' });
+    closedRoot.innerHTML = '<span>shadowclosed-token</span>';
+
+    const ctx = document.getElementById('canvas1').getContext('2d');
+    ctx.font = '16px sans-serif';
+    ctx.fillText('canvastoken', 4, 24);
+
+    // A value set through the property, not the attribute.
+    document.getElementById('jsvalue1').value = 'jsvalue-token';
+  </script>
+</body>
+</html>

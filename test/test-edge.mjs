@@ -202,6 +202,7 @@ async function main() {
           rect: rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom } : null,
           innerWidth: window.innerWidth,
           innerHeight: window.innerHeight,
+          clientWidth: document.documentElement.clientWidth,
           count: root && root.getElementById('count')?.textContent,
           countTitle: root && root.getElementById('count')?.title,
           emptyHidden: root && root.getElementById('empty')?.hidden,
@@ -260,11 +261,21 @@ async function main() {
     });
     let state = await getState();
     check('Ctrl+F opened panel', state.host && state.display === 'block', state.display);
-    check('panel docked at bottom', state.panelPosition === 'bottom' &&
+    check('panel docks right by default', state.panelPosition === 'right' &&
+      Math.abs(state.rect.right - state.clientWidth) < 2 &&
+      state.rect.width > 200 && state.rect.width < 700 &&
+      state.rect.height > state.innerHeight - 2, state.rect);
+
+    // The layout tests below use the bottom bar.
+    await extEval(`chrome.storage.sync.set({ position: 'bottom', height: 300 })`, true);
+    state = await waitUntil(async () => {
+      const s = await getState();
+      return s.panelPosition === 'bottom' && Math.abs(s.rect.height - 300) <= 2 ? s : null;
+    }, 8000);
+    check('panel docked at bottom with the default height', !!state &&
       state.rect.bottom <= state.innerHeight + 1 &&
       state.rect.bottom > state.innerHeight - 20 &&
-      state.rect.width <= state.innerWidth + 1, state.rect);
-    check('default panel height ~300px', Math.abs(state.rect.height - 300) <= 2, state.rect.height);
+      state.rect.width <= state.innerWidth + 1, state && state.rect);
 
     // --- landscape header is one row with the requested order ----------
     const header = await pageEval(`(() => {
@@ -1432,6 +1443,123 @@ async function main() {
       position: 'right', width: 460, height: 300, floatX: null, floatY: null
     })`, true);
     await sleep(300);
+
+    // --- form fields and invisible characters ----------------------------
+    await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/form-fields.html' });
+    await sleep(1200);
+    await refreshExtensionContext();
+    await extEval(`chrome.storage.sync.set({
+      position: 'bottom', height: 400, showMinimap: false, maxMatches: 5000,
+      smoothScroll: 'never', scrollOnType: false, ignoreDiacritics: true
+    })`, true);
+    await sleep(300);
+    await key('f', 'KeyF', 2);
+    await waitUntil(async () => {
+      const s = await getState();
+      return s.display === 'block' ? s : null;
+    });
+
+    const resultFor = async (text, expected = '1') => {
+      await setQuery('');
+      await waitUntil(async () => (await getState()).count === '', 4000);
+      await setQuery(text);
+      return waitUntil(async () => {
+        const s = await getState();
+        return s.count === expected ? s : null;
+      }, 8000);
+    };
+    const noResultFor = async (text) => {
+      await setQuery('');
+      await waitUntil(async () => (await getState()).count === '', 4000);
+      await setQuery(text);
+      return waitUntil(async () => {
+        const s = await pageEval(`(() => {
+          const root = document.getElementById('findall-panel-host').shadowRoot;
+          return {
+            count: root.getElementById('count').textContent,
+            hint: root.getElementById('empty-hint').textContent,
+            hidden: root.getElementById('empty').hidden
+          };
+        })()`);
+        return s.count === '' && s.hidden === false &&
+          s.hint.includes(text) ? s : null;
+      }, 8000);
+    };
+
+    const inputResult = await resultFor('forminput-token');
+    check('a text input value is searched', !!inputResult, inputResult && inputResult.count);
+    check('an input match is labelled as an input',
+      !!inputResult && /input$/.test(inputResult.rowTexts[0] || ''), inputResult && inputResult.rowTexts);
+
+    const areaResult = await resultFor('formtextarea-token');
+    check('a textarea value is searched', !!areaResult, areaResult && areaResult.count);
+    check('a textarea match is labelled as a textarea',
+      !!areaResult && /textarea$/.test(areaResult.rowTexts[0] || ''), areaResult && areaResult.rowTexts);
+
+    check('a value set from script is searched', !!(await resultFor('formjsval-token')));
+    check('a search input value is searched', !!(await resultFor('formsearch-token')));
+    check('an email input value is searched', !!(await resultFor('formemail-token')));
+    check('a number input value is searched', !!(await resultFor('4242')));
+    check('an accented input value is found without diacritics',
+      !!(await resultFor('parez-input-token')));
+
+    check('a password value is not searched', !!(await noResultFor('formpassword-token')));
+    check('a hidden input value is not searched', !!(await noResultFor('formhidden-token')));
+    check('a placeholder is not searched', !!(await noResultFor('formplaceholder-token')));
+    check('a select option is not searched', !!(await noResultFor('formselect-token')));
+    check('an input inside display:none is not searched',
+      !!(await noResultFor('formdisplaynone-token')));
+    check('text inside inert is not searched', !!(await noResultFor('forminerttext-token')));
+    check('an input inside inert is not searched', !!(await noResultFor('forminert-token')));
+
+    check('a soft hyphen is ignored when matching',
+      !!(await resultFor('softhyphen-token')));
+    check('a zero-width space is ignored when matching',
+      !!(await resultFor('zerowidth-token')));
+
+    // Editing a page field changes its value without a DOM mutation.
+    await resultFor('formjsval-token');
+    await pageEval(`(() => {
+      const input = document.getElementById('jsval');
+      input.value = 'formjsval-renamed';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    const reindexed = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '' ? s : null;
+    }, 6000);
+    check('editing a field refreshes the index', !!reindexed, reindexed && reindexed.count);
+
+    // Activating a field result selects the match and keeps the panel focus.
+    await resultFor('formfar-token');
+    const beforeJump = (await getState()).scrollY;
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="0"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await sleep(700);
+    const fieldJump = await pageEval(`(() => {
+      const input = document.getElementById('far1');
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      const rect = input.getBoundingClientRect();
+      return {
+        scrollY: window.scrollY,
+        start: input.selectionStart,
+        end: input.selectionEnd,
+        inputFocused: document.activeElement === input,
+        queryFocused: root.activeElement === root.getElementById('query'),
+        top: Math.round(rect.top),
+        bottom: Math.round(rect.bottom),
+        innerHeight: window.innerHeight
+      };
+    })()`);
+    check('activating a field result selects the match',
+      fieldJump.start === 0 && fieldJump.end === 'formfar-token'.length, fieldJump);
+    check('activating a field result keeps the focus in the panel',
+      fieldJump.inputFocused === false && fieldJump.queryFocused === true, fieldJump);
+    check('activating a field result scrolls the field into view',
+      fieldJump.scrollY > beforeJump + 200 && fieldJump.top >= 0 &&
+      fieldJump.bottom <= fieldJump.innerHeight, fieldJump);
 
     // --- PDF: a viewer exposes only part of the file, so leave it alone ----
     await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-pdfviewer.html' });

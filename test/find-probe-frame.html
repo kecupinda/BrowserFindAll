@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>find probe frame</title>
+</head>
+<body>
+<p id="target">frametoken-default</p>
+<script>
+  const token = new URLSearchParams(location.search).get('t') || 'frametoken-default';
+  document.getElementById('target').textContent = token;
+</script>
+</body>
+</html>

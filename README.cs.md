@@ -15,6 +15,8 @@ uživatelského rozhraní prohlížeče.
 - Najde **všechny výskyty** hledané fráze v textu stránky (i napříč inline elementy,
   např. `hledaná <strong>fráze</strong>`).
 - **Diakritika nevadí**: dotaz `parez` najde i `pařez` (dá se vypnout).
+- Prohledává i **hodnoty textových polí** (`input` a `textarea`) jako hledání v Chromiu
+  a při porovnávání ignoruje měkké spojovníky a znaky s nulovou šířkou.
 - Prohledává i **vnořené rámce (iframe) ze stejného webu** – výsledky z nich se slijí
   do jednoho seznamu a zvýrazní se přímo v rámci.
 - Výsledky zobrazí jako seznam s **číslem výskytu**, **textem před** a **textem za**
@@ -40,8 +42,8 @@ uživatelského rozhraní prohlížeče.
   vloženého rámce (iframe).
 - Panel lze umístit **dole, nahoře, vpravo nebo vlevo**, nebo ho nechat **plovat** jako
   okno: uchopíte ho za záhlaví, přetáhnete kamkoli a pravý dolní roh slouží ke změně
-  velikosti. Plovoucí panel se otevírá v rozumné velikosti (680 × 400) a při zúžení se
-  jeho záhlaví samo zalomí do dvou řádků.
+  velikosti. Ve výchozím stavu je **vpravo**; plovoucí panel se otevírá v rozumné
+  velikosti (680 × 400) a při zúžení se jeho záhlaví samo zalomí do dvou řádků.
 - V horním/dolním panelu je celé záhlaví na **jednom řádku** (přepínače hledání, pole,
   navigace, nastavení, zavření); v postranním panelu zůstává dvouřádkové.
 - Přepínače přímo v panelu: rozlišovat velikost písmen, celá slova, regulární výraz,
@@ -64,14 +66,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Klikněte na **Načíst rozbalené** a vyberte složku `dist/brave`.
 4. Rozšíření se objeví na liště; kliknutím na ikonu otevřete/zavřete panel.
 
-Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.5.zip`
+Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.6.zip`
 (rozbalte jej a načtěte jako rozbalené rozšíření).
 
 ### Firefox
 
 1. Otevřete `about:debugging#/runtime/this-firefox`.
 2. Klikněte na **Načíst dočasný doplněk…** (Load Temporary Add-on).
-3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.5.xpi`.
+3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.6.xpi`.
 
 > Firefox Release nedovoluje trvalou instalaci nepodepsaných doplňků. Dočasný doplněk
 > vydrží do restartu prohlížeče. Pro trvalou instalaci je potřeba doplněk podepsat
@@ -107,8 +109,9 @@ V panelu dále fungují tlačítka:
 
 Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 
-- **Umístění panelu** – dole / nahoře / vpravo / vlevo / plovoucí. Plovoucí panel se dá
-  přetáhnout za záhlaví a zvětšit za pravý dolní roh; poloha i velikost se pamatují.
+- **Umístění panelu** – dole / nahoře / vpravo / vlevo / plovoucí; výchozí je **vpravo**.
+  Plovoucí panel se dá přetáhnout za záhlaví a zvětšit za pravý dolní roh; poloha
+  i velikost se pamatují.
 - **Výška / šířka panelu** – výchozí velikost; tažením za okraj ji lze změnit i přímo.
 - **Vycentrovat obsah panelu** – ve výchozím stavu zapnuto, zobrazuje se jen pro horní
   a dolní umístění. Panel sám zůstává přes celou šířku okna, jen jeho obsah se omezí na
@@ -160,8 +163,11 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
   prohlížeč text buď úplně skryje, nebo zpřístupní jen stránky, které právě vykreslil;
   rozšíření proto u PDF zobrazí krátké vysvětlení, vložené PDF přeskočí a `Ctrl+F`
   nechá prohlížeči PDF, jehož hledání projde celý soubor.
-- Vynechává se text ve skrytých prvcích, formulářových polích (`input`, `textarea`),
-  skriptech a podobně – stejně jako nativní hledání.
+- Text ve skrytých prvcích (`display:none`, `visibility:hidden`, `hidden`, `inert`),
+  skriptech a podobně se vynechává – stejně jako nativní hledání.
+- Výskyt uvnitř **textového pole** nelze obarvit žlutě (Highlight API neumí stylovat
+  text polí); pole se na výskyt odscrolluje a výskyt se v něm označí. Neprohledávají se
+  hesla, skrytá pole, placeholdery a položky `<select>`.
 - Fráze, která by přesahovala mezi dva samostatné bloky (např. mezi dva odstavce),
   se nenajde; uvnitř jednoho bloku (i přes inline elementy) ano.
 - Postranní panel obsah stránky **překrývá** (jako postranní lišta). Pokud vadí,

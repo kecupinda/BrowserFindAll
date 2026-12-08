@@ -18,7 +18,7 @@
   const api = (typeof browser !== 'undefined' && browser && browser.runtime) ? browser : chrome;
 
   const DEFAULTS = Object.freeze({
-    position: 'bottom',
+    position: 'right',
     width: 460,
     height: 300,
     floatWidth: 680,
@@ -59,6 +59,13 @@
   // Combining marks left over after canonical decomposition of accented letters.
   const MARKS_RE = /\p{M}+/gu;
   const NON_ASCII_RE = /[^\x00-\x7F]/;
+  // Characters browsers skip when matching: soft hyphen and the various
+  // zero-width/bidi/word-joiner controls (cf. the find-in-page research).
+  const INVISIBLE_CHARS_RE = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g;
+
+  // Input types whose value is rendered as text and therefore searchable, as in
+  // Chromium's find-in-page. Password is masked, the rest is not text.
+  const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'number']);
 
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'TITLE', 'META', 'LINK',
@@ -116,6 +123,7 @@
   let pdfDocsSkipped = false;
 
   let searchTimer = 0;
+  let fieldTimer = 0;
   let composing = false;
 
   let mutationObserver = null;
@@ -468,6 +476,14 @@
     return stop;
   }
 
+  function isIndexableControl(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.tagName === 'TEXTAREA') return true;
+    if (el.tagName !== 'INPUT') return false;
+    const type = String(el.type || 'text').toLowerCase();
+    return TEXT_INPUT_TYPES.has(type);
+  }
+
   function collectBlocks(doc, blocks) {
     const root = doc.body || doc.documentElement;
     if (!root) return;
@@ -486,9 +502,12 @@
           if (el === host || el === overlayHost) return NodeFilter.FILTER_REJECT;
           if (el.namespaceURI && el.namespaceURI !== XHTML_NS) return NodeFilter.FILTER_REJECT;
           if (el.hidden) return NodeFilter.FILTER_REJECT;
+          // Both browsers leave inert content out of find-in-page.
+          if (el.hasAttribute('inert')) return NodeFilter.FILTER_REJECT;
 
           const tag = el.tagName;
-          if (tag && SKIP_TAGS.has(tag)) return NodeFilter.FILTER_REJECT;
+          const control = tag === 'INPUT' || tag === 'TEXTAREA';
+          if (!control && tag && SKIP_TAGS.has(tag)) return NodeFilter.FILTER_REJECT;
 
           let style;
           try {
@@ -500,6 +519,20 @@
           if (style.display === 'none' || style.visibility === 'hidden' ||
               style.visibility === 'collapse' || style.contentVisibility === 'hidden' ||
               style.opacity === '0') {
+            return NodeFilter.FILTER_REJECT;
+          }
+
+          if (control) {
+            // The value is part of the visible page text (Chromium searches it),
+            // but it has no text nodes, so it becomes a block of its own. The
+            // subtree is rejected: a textarea's child text is its default value.
+            try {
+              if (isIndexableControl(el) && el.value) {
+                blocks.push({ el, doc, text: String(el.value), nodes: [], control: el });
+              }
+            } catch (e) {
+              // A control we cannot read is simply skipped.
+            }
             return NodeFilter.FILTER_REJECT;
           }
           return NodeFilter.FILTER_SKIP;
@@ -570,10 +603,10 @@
     }
 
     // Only blocks that contain non-ASCII text need a normalised copy (and the
-    // offset map back to the real text), so ASCII-only pages pay nothing.
-    if (settings.ignoreDiacritics) {
-      for (const block of blocks) block.norm = normalizeBlockText(block.text);
-    }
+    // offset map back to the real text), so ASCII-only pages pay nothing. The
+    // copy is always built: besides diacritics it also drops invisible
+    // characters (soft hyphen, zero-width controls) that no one types.
+    for (const block of blocks) block.norm = normalizeBlockText(block.text);
 
     index = { blocks, docs: ordered };
   }
@@ -609,13 +642,21 @@
     const ends = [];
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
+      // Soft hyphens and zero-width controls are not part of the visible word;
+      // browsers match across them. Absorb them into the previous character so
+      // a highlight still covers them.
+      if (code === 0x00AD || (code >= 0x200B && code <= 0x200F) ||
+          code === 0x2060 || code === 0xFEFF) {
+        if (ends.length) ends[ends.length - 1] = i + 1;
+        continue;
+      }
       if (code < 128) {
         parts.push(text.charAt(i));
         starts.push(i);
         ends.push(i + 1);
         continue;
       }
-      const base = baseChars(code);
+      const base = settings.ignoreDiacritics ? baseChars(code) : text.charAt(i);
       if (!base) {
         // A standalone combining mark belongs to the character before it.
         if (ends.length) ends[ends.length - 1] = i + 1;
@@ -628,19 +669,20 @@
       }
     }
     const normText = parts.join('');
-    // Signs that do not decompose (dashes, quotes, currency, emoji) leave the
-    // text untouched; such blocks need no map at all.
+    // Signs that do not decompose and carry no invisible characters (dashes,
+    // quotes, currency, emoji) leave the text untouched; such blocks need no
+    // map at all.
     if (normText === text) return null;
     return { text: normText, starts, ends };
   }
 
   function searchedText(block) {
-    return settings.ignoreDiacritics && block.norm ? block.norm.text : block.text;
+    return block.norm ? block.norm.text : block.text;
   }
 
   function originalRange(block, start, end) {
     const norm = block.norm;
-    if (!settings.ignoreDiacritics || !norm) return { start, end };
+    if (!norm) return { start, end };
     const mappedStart = start < norm.starts.length ? norm.starts[start] : block.text.length;
     const mappedEnd = end > 0
       ? norm.ends[Math.min(end, norm.ends.length) - 1]
@@ -739,7 +781,9 @@
 
     let regex;
     try {
-      regex = compileQuery(settings.ignoreDiacritics ? stripDiacritics(query) : query);
+      let pattern = settings.ignoreDiacritics ? stripDiacritics(query) : query;
+      pattern = pattern.replace(INVISIBLE_CHARS_RE, '');
+      regex = compileQuery(pattern);
     } catch (e) {
       matcherError = t('invalidRegex');
       results = [];
@@ -777,6 +821,39 @@
         const mapped = originalRange(block, match.index, match.index + raw.length);
         const start = mapped.start;
         const end = mapped.end;
+
+        // Form controls have a value, not text nodes: list the match and let
+        // the activation focus/select inside the field.
+        if (block.control) {
+          const beforeRawControl = block.text.slice(Math.max(0, start - context), start);
+          const afterRawControl = block.text.slice(end, Math.min(block.text.length, end + context));
+          const controlEl = block.control;
+          const controlTag = controlEl.tagName ? controlEl.tagName.toLowerCase() : 'input';
+          found.push({
+            block,
+            range: null,
+            control: controlEl,
+            valueStart: start,
+            valueEnd: end,
+            start,
+            end,
+            text: displayText(block.text.slice(start, end)),
+            before: displayText(beforeRawControl).trim(),
+            after: displayText(afterRawControl).trim(),
+            beforeSpace: start > 0 && /\s/.test(block.text.charAt(start - 1)),
+            afterSpace: end < block.text.length && /\s/.test(block.text.charAt(end)),
+            beforeCut: start - context > 0,
+            afterCut: end + context < block.text.length,
+            tag: controlTag,
+            number: found.length + 1
+          });
+          if (found.length >= limit) {
+            truncated = hasMoreMatches(regex, block, blockIndex);
+            break outer;
+          }
+          continue;
+        }
+
         const startPos = locateInBlock(block, start);
         const endPos = locateInBlock(block, end);
         if (!startPos || !endPos) {
@@ -840,7 +917,8 @@
     // user has to press Enter just to find out where the page matches are.
     if (opts.reveal && settings.scrollOnType && results.length) {
       const first = results[0];
-      if (first && first.range) scrollRangeIntoView(first.range);
+      if (first && first.control) scrollControlIntoView(first);
+      else if (first && first.range) scrollRangeIntoView(first.range);
     }
   }
 
@@ -1075,6 +1153,13 @@
     updateActiveRows();
 
     if (opts.scroll === false) return;
+
+    if (result.control) {
+      // No range to highlight or flash; scrolling/selecting is all there is.
+      navToken++;
+      scrollControlIntoView(result);
+      return;
+    }
 
     const token = ++navToken;
     scrollRangeIntoView(result.range);
@@ -1360,6 +1445,70 @@
     return true;
   }
 
+  // A form-control match has no DOM range; visibility and scrolling work on the
+  // control's own box instead.
+  function controlBox(result) {
+    const el = result && result.control;
+    if (!el || !el.isConnected) return null;
+    const doc = (result.block && result.block.doc) || document;
+    let rect;
+    try { rect = topRect(doc, el.getBoundingClientRect()); } catch (e) { return null; }
+    if (!rect || rect.width < 1 || rect.height < 1) return null;
+    return rect;
+  }
+
+  function isControlVisible(result) {
+    const rect = controlBox(result);
+    if (!rect) return true;
+    const vp = visibleViewport();
+    const inset = 4;
+    if (rect.top < vp.top + inset || rect.top + rect.height > vp.bottom - inset ||
+        rect.left < vp.left + inset || rect.left + rect.width > vp.right - inset) {
+      return false;
+    }
+    return !isUnderPanel([{
+      left: rect.left,
+      right: rect.left + rect.width,
+      top: rect.top,
+      bottom: rect.top + rect.height
+    }]);
+  }
+
+  function scrollControlIntoView(result) {
+    const el = result && result.control;
+    if (!el || !el.isConnected) return;
+    try {
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    } catch (e) {
+      try { el.scrollIntoView(); } catch (e2) { /* ignore */ }
+    }
+    // Select the matched part so it is ready when the user clicks the field;
+    // the panel keeps the focus so Enter keeps walking the results.
+    if (typeof el.setSelectionRange === 'function') {
+      try { el.setSelectionRange(result.valueStart, result.valueEnd); } catch (e) { /* ignore */ }
+    }
+
+    const rect = controlBox(result);
+    if (!rect) return;
+    const vp = visibleViewport();
+    const panel = panelViewportRect();
+    if (!panel) return;
+    const overlaps = rect.left < panel.right && rect.left + rect.width > panel.left &&
+      rect.top < panel.bottom + 8 && rect.top + rect.height > panel.top - 8;
+    if (!overlaps) return;
+    const roomAbove = panel.top - vp.top;
+    const roomBelow = vp.bottom - panel.bottom;
+    const delta = roomAbove >= roomBelow
+      ? rect.top - (panel.top - rect.height - 16)
+      : rect.top + rect.height - (panel.bottom + 16);
+    if (!delta) return;
+    try {
+      window.scrollBy({ top: delta, behavior: 'instant' });
+    } catch (e) {
+      window.scrollBy(0, delta);
+    }
+  }
+
   function scheduleHoverScroll(position) {
     cancelHoverScroll();
     if (!settings.scrollOnHover) return;
@@ -1371,7 +1520,13 @@
       hoverScrollTimer = 0;
       if (!isOpen || token !== hoverScrollToken || hoveredIndex !== position) return;
       const result = results[position];
-      if (!result || !rangeConnected(result.range)) return;
+      if (!result) return;
+      if (result.control) {
+        if (isControlVisible(result)) return;
+        scrollControlIntoView(result);
+        return;
+      }
+      if (!rangeConnected(result.range)) return;
       if (isRangeVisible(result.range)) return;
       scrollRangeIntoView(result.range);
     }, delay);
@@ -1742,7 +1897,7 @@
         infoByEl.set(block.el, info);
       }
       const length = block.text.length || 1;
-      const fraction = clamp(result.start / length, 0, 1);
+      const fraction = result.control ? 0.5 : clamp(result.start / length, 0, 1);
       const marker = {
         index: i,
         y: clamp(info.top + info.height * fraction, 0, docHeight)
@@ -2905,6 +3060,26 @@
     });
   }
 
+  function handleFieldInput(event) {
+    if (!isOpen) return;
+    const target = event.target;
+    if (!target || (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA')) return;
+    if (target === host || (host && host.contains && host.contains(target))) return;
+    if (!isIndexableControl(target)) return;
+    // Values change without DOM mutations, so the index has to be refreshed by
+    // hand. Typing in a page field should update the list, not swallow it.
+    indexDirty = true;
+    if (fieldTimer) clearTimeout(fieldTimer);
+    fieldTimer = setTimeout(() => {
+      fieldTimer = 0;
+      if (!isOpen) return;
+      const text = currentQuery();
+      if (text && text.trim() && !matcherError) {
+        runSearch(text, { keepActive: true, keepScroll: true });
+      }
+    }, 250);
+  }
+
   function handleWindowResize() {
     if (!isOpen) return;
     applyLayout();
@@ -3873,6 +4048,7 @@
   window.addEventListener('keydown', onDocumentKeyDown, true);
   window.addEventListener('resize', handleWindowResize);
   window.addEventListener('scroll', handlePageScroll, true);
+  document.addEventListener('input', handleFieldInput, true);
   document.addEventListener('fullscreenchange', handleFullscreenChange);
 
   ensureSettings().then(() => {
