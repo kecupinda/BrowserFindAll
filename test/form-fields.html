@@ -22,7 +22,16 @@
   <p><input id="pass1" type="password" value="formpassword-token"></p>
   <input type="hidden" value="formhidden-token">
   <p><input id="ph1" placeholder="formplaceholder-token"></p>
-  <p><select><option>formselect-token</option></select></p>
+  <p><select id="combo1">
+    <option>comboother-token</option>
+    <option selected>comboexplorer-token</option>
+  </select></p>
+  <p><select id="listbox1" size="3">
+    <option>listboxone-token</option>
+    <option>listboxtwo-token</option>
+    <option>listboxthree-token</option>
+  </select></p>
+  <p><select><option>formselect-hidden-token</option><option selected>formselect-shown-token</option></select></p>
   <div style="display:none"><input value="formdisplaynone-token"></div>
   <div inert><input value="forminert-token"><span>forminerttext-token</span></div>
   <p><input id="diacritics1" type="text" value="pařez-input-token"></p>
@@ -31,6 +40,7 @@
 
   <div class="gap"></div>
   <p><input id="far1" type="text" value="formfar-token"></p>
+  <p><input id="far2" type="text" value="prefix formfar-token suffix"></p>
 
   <script>
     document.getElementById('jsval').value = 'formjsval-token';

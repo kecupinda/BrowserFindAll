@@ -3,6 +3,24 @@
 All notable changes to **Find All**. The version here is the extension version in
 `manifests/`; the same ZIP/XPI is what goes to the Chrome Web Store and AMO.
 
+## 1.0.7 – 2026-12-08
+
+### Added
+
+- **Select boxes are searched**: the displayed option of a combo box (the selected one)
+  and every option of a list box (`size > 1` or `multiple`). The browser's own find does
+  not search them at all.
+- A match inside a text field is now **visibly marked**: activating the result focuses the
+  field, selects the match and colours the selection like the active page highlight.
+- While a field result is focused, **Enter and the arrow keys keep walking the results**;
+  as soon as you type in the field, Enter returns to its native meaning.
+
+### Changed
+
+- Activating a field result leaves the focus in the field so the selection is painted and
+  you can type right away; `Ctrl+F` brings the focus back to the panel. Paragraph matches
+  keep the previous behaviour.
+
 ## 1.0.6 – 2026-12-08
 
 ### Added

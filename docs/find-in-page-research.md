@@ -10,10 +10,11 @@ handled in 1.0.5 (viewers expose only what they have rendered, so PDFs are skipp
 a wider look at what the browser's own find actually searches, so we can decide what to
 align with next.
 
-> **Update in 1.0.6:** the P1 items from this document — searching text-field values and
-> skipping `inert` content — and the zero-width/soft-hyphen handling from P2 are
-> implemented. The panel now also docks right by default. The table below is the state
-> measured on 1.0.5 and is kept as the baseline.
+> **Update in 1.0.6 and 1.0.7:** the P1 items from this document — searching text-field
+> values and skipping `inert` content — the zero-width/soft-hyphen handling from P2, and
+> searching select boxes are implemented; a field match is now shown selected in the
+> field. The panel also docks right by default. The table below is the state measured on
+> 1.0.5 and is kept as the baseline.
 
 ## Method
 

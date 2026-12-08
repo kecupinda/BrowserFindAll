@@ -13,8 +13,9 @@ UI language automatically.
 - Finds **every occurrence** of the phrase in the page text, including phrases split
   across inline elements (e.g. `searched <strong>phrase</strong>`).
 - **Accents do not matter**: typing `parez` also finds `pařez` (can be turned off).
-- Searches the **values of text fields** (`input` and `textarea`) as well, like
-  Chromium's find, and ignores soft hyphens and zero-width characters when matching.
+- Searches the **values of text fields** (`input` and `textarea`) and the **displayed
+  options of select boxes** as well (the browser's own find searches neither selects nor,
+  in Firefox, fields), and ignores soft hyphens and zero-width characters when matching.
 - Searches **same-origin iframes** too: their matches join the same result list and are
   highlighted inside the frame.
 - Lists the results with the **match number**, the **text before** and **after** it and
@@ -64,14 +65,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Click **Load unpacked** and pick the `dist/brave` folder.
 4. The extension appears in the toolbar; click its icon to open or close the panel.
 
-Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.6.zip`
+Alternatively install the packed ZIP from `dist/find-all-panel-brave-v1.0.7.zip`
 (unpack it and load it as an unpacked extension).
 
 ### Firefox
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on…**.
-3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.6.xpi`.
+3. Pick `dist/firefox/manifest.json` or `dist/find-all-panel-firefox-v1.0.7.xpi`.
 
 > Firefox Release does not allow permanent installation of unsigned add-ons. A temporary
 > add-on lasts until the browser restarts. For a permanent install the add-on has to be
@@ -162,9 +163,11 @@ The settings open from the icon in the panel or from the extension menu.
   the viewer's own find, which covers the whole file.
 - Text in hidden elements (`display:none`, `visibility:hidden`, the `hidden` attribute,
   `inert`), scripts and similar is skipped – just like the native search.
-- A match inside a **text field** cannot be painted yellow (the Highlight API cannot style
-  field text); the field is scrolled to and the match is selected in it. Password and
-  hidden fields, placeholders and `<select>` options are not searched.
+- A match inside a **text field** cannot be painted with `::highlight` (field text is not
+  a text node). Activating a field result focuses it and selects the match, and the
+  selection is coloured like the active page highlight; Enter and the arrow keys keep
+  walking the list until you start typing. A select box can only be focused this way, not
+  text-selected. Password and hidden fields and placeholders are not searched.
 - A phrase spanning two separate blocks (e.g. two paragraphs) is not found; inside one
   block (even across inline elements) it is.
 - The side panel **overlays** the page (like a sidebar). If that bothers you, use the

@@ -124,6 +124,9 @@
 
   let searchTimer = 0;
   let fieldTimer = 0;
+  let focusedControl = null;
+  let fieldNavControl = null;
+  let fieldNavEdited = false;
   let composing = false;
 
   let mutationObserver = null;
@@ -484,6 +487,25 @@
     return TEXT_INPUT_TYPES.has(type);
   }
 
+  function collectControlBlocks(el, doc, blocks) {
+    // A combo box shows the selected option; a list box (size>1 or multiple)
+    // shows all of them. Index what the user can actually see.
+    if (el.tagName === 'SELECT') {
+      const listBox = !!el.multiple || Number(el.size) > 1;
+      const options = el.options || [];
+      for (const option of options) {
+        if (!listBox && !option.selected) continue;
+        const label = displayText(option.text || '').trim();
+        if (!label) continue;
+        blocks.push({ el, doc, text: label, nodes: [], control: el, option });
+      }
+      return;
+    }
+    if (isIndexableControl(el) && el.value) {
+      blocks.push({ el, doc, text: String(el.value), nodes: [], control: el });
+    }
+  }
+
   function collectBlocks(doc, blocks) {
     const root = doc.body || doc.documentElement;
     if (!root) return;
@@ -506,7 +528,7 @@
           if (el.hasAttribute('inert')) return NodeFilter.FILTER_REJECT;
 
           const tag = el.tagName;
-          const control = tag === 'INPUT' || tag === 'TEXTAREA';
+          const control = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
           if (!control && tag && SKIP_TAGS.has(tag)) return NodeFilter.FILTER_REJECT;
 
           let style;
@@ -523,13 +545,12 @@
           }
 
           if (control) {
-            // The value is part of the visible page text (Chromium searches it),
-            // but it has no text nodes, so it becomes a block of its own. The
-            // subtree is rejected: a textarea's child text is its default value.
+            // The value (or the displayed option) is part of the visible page
+            // text, but it has no text nodes, so it becomes a block of its own.
+            // The subtree is rejected: a textarea's child text is its default
+            // value and a select's options are handled above.
             try {
-              if (isIndexableControl(el) && el.value) {
-                blocks.push({ el, doc, text: String(el.value), nodes: [], control: el });
-              }
+              collectControlBlocks(el, doc, blocks);
             } catch (e) {
               // A control we cannot read is simply skipped.
             }
@@ -844,7 +865,7 @@
             afterSpace: end < block.text.length && /\s/.test(block.text.charAt(end)),
             beforeCut: start - context > 0,
             afterCut: end + context < block.text.length,
-            tag: controlTag,
+            tag: block.option ? 'option' : controlTag,
             number: found.length + 1
           });
           if (found.length >= limit) {
@@ -1155,11 +1176,18 @@
     if (opts.scroll === false) return;
 
     if (result.control) {
-      // No range to highlight or flash; scrolling/selecting is all there is.
+      // A field match is shown by focusing the field and selecting the text;
+      // there is no range to flash.
       navToken++;
-      scrollControlIntoView(result);
+      fieldNavControl = result.control;
+      fieldNavEdited = false;
+      scrollControlIntoView(result, { focus: true });
       return;
     }
+
+    clearFocusedControl();
+    fieldNavControl = null;
+    fieldNavEdited = false;
 
     const token = ++navToken;
     scrollRangeIntoView(result.range);
@@ -1445,6 +1473,13 @@
     return true;
   }
 
+  function clearFocusedControl() {
+    if (focusedControl && focusedControl.isConnected) {
+      try { focusedControl.removeAttribute('data-findall-match'); } catch (e) { /* ignore */ }
+    }
+    focusedControl = null;
+  }
+
   // A form-control match has no DOM range; visibility and scrolling work on the
   // control's own box instead.
   function controlBox(result) {
@@ -1474,18 +1509,33 @@
     }]);
   }
 
-  function scrollControlIntoView(result) {
+  function scrollControlIntoView(result, options) {
     const el = result && result.control;
     if (!el || !el.isConnected) return;
+    const opts = options || {};
+
+    if (opts.focus) {
+      // A selection is only painted while the control has the focus, so the
+      // text highlight requires focusing it. The selection is coloured by
+      // page.css through the attribute.
+      clearFocusedControl();
+      try { el.setAttribute('data-findall-match', ''); } catch (e) { /* ignore */ }
+      focusedControl = el;
+      try { el.focus({ preventScroll: true }); } catch (e) {
+        try { el.focus(); } catch (e2) { /* ignore */ }
+      }
+      if (el.tagName !== 'SELECT' && typeof el.setSelectionRange === 'function') {
+        try { el.setSelectionRange(result.valueStart, result.valueEnd); } catch (e) { /* ignore */ }
+      }
+      if (result.option && result.option.scrollIntoView) {
+        try { result.option.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ }
+      }
+    }
+
     try {
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     } catch (e) {
       try { el.scrollIntoView(); } catch (e2) { /* ignore */ }
-    }
-    // Select the matched part so it is ready when the user clicks the field;
-    // the panel keeps the focus so Enter keeps walking the results.
-    if (typeof el.setSelectionRange === 'function') {
-      try { el.setSelectionRange(result.valueStart, result.valueEnd); } catch (e) { /* ignore */ }
     }
 
     const rect = controlBox(result);
@@ -2377,7 +2427,9 @@
       const position = Number(row.dataset.i);
       if (!Number.isInteger(position)) return;
       activate(position);
-      focusQueryInput(false);
+      const result = results[position];
+      // A field result keeps the field focused so its selection is visible.
+      if (!result || !result.control) focusQueryInput(false);
     });
 
     els.results.addEventListener('pointerover', (event) => {
@@ -2802,6 +2854,9 @@
     navToken++;
     cancelHoverScroll();
     cancelMinimapDrag();
+    clearFocusedControl();
+    fieldNavControl = null;
+    fieldNavEdited = false;
     stopMinimapSync();
     host.style.display = 'none';
     removePageSpacer();
@@ -3032,6 +3087,24 @@
       return;
     }
 
+    // While the panel walks results that live in single-line inputs, Enter and
+    // the arrow keys keep walking instead of submitting the form or editing the
+    // field. As soon as the user types into the field, Enter behaves normally.
+    if (isOpen && fieldNavControl && !fieldNavEdited &&
+        fieldNavControl.tagName === 'INPUT' && event.target === fieldNavControl &&
+        !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (key === 'Enter' || key === 'ArrowDown' || key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        step(key === 'ArrowUp' || (key === 'Enter' && event.shiftKey) ? -1 : 1);
+        // A paragraph match is not focusable; bring the panel back so the
+        // keyboard keeps driving the result list.
+        const next = activeIndex >= 0 ? results[activeIndex] : null;
+        if (!next || !next.control) focusQueryInput(false);
+        return;
+      }
+    }
+
     if (isOpen && key === 'Escape' && !fromPanel) {
       // The panel is visible but the focus is on the page. Escape should still
       // dismiss the panel; the event is left uncancelled so the page keeps its
@@ -3066,6 +3139,9 @@
     if (!target || (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA')) return;
     if (target === host || (host && host.contains && host.contains(target))) return;
     if (!isIndexableControl(target)) return;
+    // Once the user edits the field the panel is no longer the navigation
+    // context; Enter must keep its native meaning.
+    if (fieldNavControl === target) fieldNavEdited = true;
     // Values change without DOM mutations, so the index has to be refreshed by
     // hand. Typing in a page field should update the list, not swallow it.
     indexDirty = true;
@@ -3078,6 +3154,16 @@
         runSearch(text, { keepActive: true, keepScroll: true });
       }
     }, 250);
+  }
+
+  function handleFocusOut(event) {
+    if (focusedControl && event.target === focusedControl) {
+      clearFocusedControl();
+      if (fieldNavControl === event.target) {
+        fieldNavControl = null;
+        fieldNavEdited = false;
+      }
+    }
   }
 
   function handleWindowResize() {
@@ -4049,6 +4135,7 @@
   window.addEventListener('resize', handleWindowResize);
   window.addEventListener('scroll', handlePageScroll, true);
   document.addEventListener('input', handleFieldInput, true);
+  document.addEventListener('focusout', handleFocusOut, true);
   document.addEventListener('fullscreenchange', handleFullscreenChange);
 
   ensureSettings().then(() => {

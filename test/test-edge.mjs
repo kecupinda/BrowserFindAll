@@ -1506,11 +1506,26 @@ async function main() {
     check('a password value is not searched', !!(await noResultFor('formpassword-token')));
     check('a hidden input value is not searched', !!(await noResultFor('formhidden-token')));
     check('a placeholder is not searched', !!(await noResultFor('formplaceholder-token')));
-    check('a select option is not searched', !!(await noResultFor('formselect-token')));
+    check('a hidden option of a combo box is not searched',
+      !!(await noResultFor('comboother-token')));
+    check('a hidden option is not searched',
+      !!(await noResultFor('formselect-hidden-token')));
     check('an input inside display:none is not searched',
       !!(await noResultFor('formdisplaynone-token')));
     check('text inside inert is not searched', !!(await noResultFor('forminerttext-token')));
     check('an input inside inert is not searched', !!(await noResultFor('forminert-token')));
+
+    const comboResult = await resultFor('comboexplorer-token');
+    check('the selected option of a combo box is searched', !!comboResult,
+      comboResult && comboResult.count);
+    check('a select match is labelled as an option',
+      !!comboResult && /option$/.test(comboResult.rowTexts[0] || ''),
+      comboResult && comboResult.rowTexts);
+    const shownOption = await resultFor('formselect-shown-token');
+    check('the visible option of a select is searched', !!shownOption,
+      shownOption && shownOption.count);
+    check('a list box searches all of its options',
+      !!(await resultFor('listboxone-token')) && !!(await resultFor('listboxthree-token')));
 
     check('a soft hyphen is ignored when matching',
       !!(await resultFor('softhyphen-token')));
@@ -1530,8 +1545,8 @@ async function main() {
     }, 6000);
     check('editing a field refreshes the index', !!reindexed, reindexed && reindexed.count);
 
-    // Activating a field result selects the match and keeps the panel focus.
-    await resultFor('formfar-token');
+    // Activating a field result focuses the field and shows the match there.
+    await resultFor('formfar-token', '2');
     const beforeJump = (await getState()).scrollY;
     await pageEval(`(() => {
       const root = document.getElementById('findall-panel-host').shadowRoot;
@@ -1548,6 +1563,7 @@ async function main() {
         end: input.selectionEnd,
         inputFocused: document.activeElement === input,
         queryFocused: root.activeElement === root.getElementById('query'),
+        marked: input.hasAttribute('data-findall-match'),
         top: Math.round(rect.top),
         bottom: Math.round(rect.bottom),
         innerHeight: window.innerHeight
@@ -1555,11 +1571,59 @@ async function main() {
     })()`);
     check('activating a field result selects the match',
       fieldJump.start === 0 && fieldJump.end === 'formfar-token'.length, fieldJump);
-    check('activating a field result keeps the focus in the panel',
-      fieldJump.inputFocused === false && fieldJump.queryFocused === true, fieldJump);
+    check('activating a field result focuses the field so the selection shows',
+      fieldJump.inputFocused === true && fieldJump.queryFocused === false &&
+      fieldJump.marked === true, fieldJump);
     check('activating a field result scrolls the field into view',
       fieldJump.scrollY > beforeJump + 200 && fieldJump.top >= 0 &&
       fieldJump.bottom <= fieldJump.innerHeight, fieldJump);
+
+    // Enter and the arrows keep walking the list while a field result is focused.
+    await key('Enter', 'Enter', 0);
+    await sleep(500);
+    const afterEnter = await pageEval(`(() => ({
+      focused: document.activeElement ? document.activeElement.id : null,
+      count: document.getElementById('findall-panel-host').shadowRoot
+        .getElementById('count').textContent
+    }))()`);
+    check('Enter moves to the next input result',
+      afterEnter.focused === 'far2' && afterEnter.count === '2/2', afterEnter);
+
+    await key('ArrowUp', 'ArrowUp', 0);
+    await sleep(500);
+    const afterArrow = await pageEval(`(() => ({
+      focused: document.activeElement ? document.activeElement.id : null,
+      count: document.getElementById('findall-panel-host').shadowRoot
+        .getElementById('count').textContent
+    }))()`);
+    check('ArrowUp moves back to the previous input result',
+      afterArrow.focused === 'far1' && afterArrow.count === '1/2', afterArrow);
+
+    // Once the user types, Enter must keep its native meaning.
+    await cdp.send('Input.dispatchKeyEvent', { type: 'char', text: 'x', unmodifiedText: 'x' });
+    await sleep(450);
+    await key('Enter', 'Enter', 0);
+    await sleep(400);
+    const afterTyping = await pageEval(`(() => ({
+      focused: document.activeElement ? document.activeElement.id : null,
+      count: document.getElementById('findall-panel-host').shadowRoot
+        .getElementById('count').textContent
+    }))()`);
+    check('after typing, Enter no longer steps the results',
+      afterTyping.focused === 'far1' && afterTyping.count === '1/2', afterTyping);
+
+    // A select result focuses the combo box.
+    await resultFor('comboexplorer-token');
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('.row[data-i="0"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })()`);
+    await sleep(500);
+    const comboFocus = await pageEval(`(() => ({
+      focused: document.activeElement ? document.activeElement.id : null
+    }))()`);
+    check('activating a select result focuses the combo box',
+      comboFocus.focused === 'combo1', comboFocus);
 
     // --- PDF: a viewer exposes only part of the file, so leave it alone ----
     await cdp.send('Page.navigate', { url: 'http://127.0.0.1:8765/demo-pdfviewer.html' });

@@ -15,8 +15,9 @@ uživatelského rozhraní prohlížeče.
 - Najde **všechny výskyty** hledané fráze v textu stránky (i napříč inline elementy,
   např. `hledaná <strong>fráze</strong>`).
 - **Diakritika nevadí**: dotaz `parez` najde i `pařez` (dá se vypnout).
-- Prohledává i **hodnoty textových polí** (`input` a `textarea`) jako hledání v Chromiu
-  a při porovnávání ignoruje měkké spojovníky a znaky s nulovou šířkou.
+- Prohledává i **hodnoty textových polí** (`input` a `textarea`) a **zobrazené volby
+  selectů** (nativní hledání prohlížeče selecty neprohledává a Firefox ani pole) a při
+  porovnávání ignoruje měkké spojovníky a znaky s nulovou šířkou.
 - Prohledává i **vnořené rámce (iframe) ze stejného webu** – výsledky z nich se slijí
   do jednoho seznamu a zvýrazní se přímo v rámci.
 - Výsledky zobrazí jako seznam s **číslem výskytu**, **textem před** a **textem za**
@@ -66,14 +67,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 3. Klikněte na **Načíst rozbalené** a vyberte složku `dist/brave`.
 4. Rozšíření se objeví na liště; kliknutím na ikonu otevřete/zavřete panel.
 
-Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.6.zip`
+Případně lze nainstalovat zabalený ZIP z `dist/find-all-panel-brave-v1.0.7.zip`
 (rozbalte jej a načtěte jako rozbalené rozšíření).
 
 ### Firefox
 
 1. Otevřete `about:debugging#/runtime/this-firefox`.
 2. Klikněte na **Načíst dočasný doplněk…** (Load Temporary Add-on).
-3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.6.xpi`.
+3. Vyberte soubor `dist/firefox/manifest.json` nebo `dist/find-all-panel-firefox-v1.0.7.xpi`.
 
 > Firefox Release nedovoluje trvalou instalaci nepodepsaných doplňků. Dočasný doplněk
 > vydrží do restartu prohlížeče. Pro trvalou instalaci je potřeba doplněk podepsat
@@ -165,9 +166,11 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
   nechá prohlížeči PDF, jehož hledání projde celý soubor.
 - Text ve skrytých prvcích (`display:none`, `visibility:hidden`, `hidden`, `inert`),
   skriptech a podobně se vynechává – stejně jako nativní hledání.
-- Výskyt uvnitř **textového pole** nelze obarvit žlutě (Highlight API neumí stylovat
-  text polí); pole se na výskyt odscrolluje a výskyt se v něm označí. Neprohledávají se
-  hesla, skrytá pole, placeholdery a položky `<select>`.
+- Výskyt uvnitř **textového pole** nelze obarvit přes `::highlight` (text pole není textový
+  uzel). Aktivace výsledku pole fokusne a výskyt v něm označí; označení má barvu aktivního
+  zvýraznění a Enter i šipky dál procházejí seznam, dokud do pole nezačnete psát. Select
+  lze jen fokusnout, text v něm označit nelze. Neprohledávají se hesla, skrytá pole ani
+  placeholdery.
 - Fráze, která by přesahovala mezi dva samostatné bloky (např. mezi dva odstavce),
   se nenajde; uvnitř jednoho bloku (i přes inline elementy) ano.
 - Postranní panel obsah stránky **překrývá** (jako postranní lišta). Pokud vadí,

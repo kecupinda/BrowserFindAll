@@ -22,3 +22,14 @@
   color: #0b1a2b;
   text-decoration: none;
 }
+
+/*
+ * A match inside a form field cannot use ::highlight (the field's value is not
+ * a text node). The active match is shown through the field's own selection,
+ * so it is coloured like the page's active match.
+ */
+input[data-findall-match]::selection,
+textarea[data-findall-match]::selection {
+  background-color: #ff9632;
+  color: #1b1b1b;
+}
