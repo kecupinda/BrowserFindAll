@@ -1404,6 +1404,40 @@ async function main() {
     await extEval(`chrome.storage.sync.set({ ignoreDiacritics: true })`, true);
     await sleep(300);
 
+    // --- leading/trailing spaces in the query ----------------------------
+    await extEval(`chrome.storage.sync.set({ trimWhitespace: true })`, true);
+    await sleep(300);
+    await setQuery('  hledaná fráze  ');
+    const trimOn = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '101' ? s : null;
+    }, 8000);
+    check('leading and trailing query spaces are ignored', !!trimOn, trimOn && trimOn.count);
+
+    await extEval(`chrome.storage.sync.set({ trimWhitespace: false })`, true);
+    const trimOff = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '' && s.emptyHidden === false ? s : null;
+    }, 6000);
+    check('with the setting off the query spaces are matched', !!trimOff,
+      trimOff && trimOff.count);
+
+    await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      root.querySelector('[data-setting="trimWhitespace"]').click();
+    })()`);
+    const trimBack = await waitUntil(async () => {
+      const s = await getState();
+      return s.count === '101' ? s : null;
+    }, 8000);
+    check('the panel toggle turns space trimming back on', !!trimBack,
+      trimBack && trimBack.count);
+    const trimPressed = await pageEval(`(() => {
+      const root = document.getElementById('findall-panel-host').shadowRoot;
+      return root.querySelector('[data-setting="trimWhitespace"]').getAttribute('aria-pressed');
+    })()`);
+    check('the panel toggle reflects the setting', trimPressed === 'true', trimPressed);
+
     // --- floating panel must not hide the match it scrolls to ------------
     await extEval(`chrome.storage.sync.set({
       position: 'floating', floatX: 380, floatY: 220, floatWidth: 500, floatHeight: 300
@@ -1526,6 +1560,60 @@ async function main() {
       shownOption && shownOption.count);
     check('a list box searches all of its options',
       !!(await resultFor('listboxone-token')) && !!(await resultFor('listboxthree-token')));
+
+    // Yellow boxes mark matches inside a field (::highlight cannot).
+    await extEval(`chrome.storage.sync.set({ highlightAll: true })`, true);
+    await resultFor('forminput-token');
+    await sleep(400);
+    const fieldBoxes = await pageEval(`(() => {
+      const overlay = document.getElementById('findall-overlay-host');
+      const root = overlay && overlay.shadowRoot;
+      const boxes = root ? [...root.querySelectorAll('.box.match')] : [];
+      const input = document.getElementById('text1');
+      const r = input.getBoundingClientRect();
+      return {
+        count: boxes.length,
+        boxes: boxes.map((b) => {
+          const rect = b.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        }),
+        input: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      };
+    })()`);
+    check('matches inside an input are marked with overlay boxes',
+      fieldBoxes.count >= 1 && fieldBoxes.boxes.every((b) =>
+        b.left >= fieldBoxes.input.left - 1 && b.right <= fieldBoxes.input.right + 1 &&
+        b.top >= fieldBoxes.input.top - 1 && b.bottom <= fieldBoxes.input.bottom + 1),
+      fieldBoxes);
+
+    await resultFor('textarea-line2-token');
+    await sleep(400);
+    const line2Box = await pageEval(`(() => {
+      const overlay = document.getElementById('findall-overlay-host');
+      const root = overlay && overlay.shadowRoot;
+      const boxes = root ? [...root.querySelectorAll('.box.match')] : [];
+      const area = document.getElementById('area2');
+      const r = area.getBoundingClientRect();
+      return {
+        count: boxes.length,
+        tops: boxes.map((b) => b.getBoundingClientRect().top),
+        areaTop: r.top,
+        areaBottom: r.bottom
+      };
+    })()`);
+    check('a wrapped textarea match is marked on its own line',
+      line2Box.count >= 1 && line2Box.tops.every((t) =>
+        t > line2Box.areaTop + 5 && t < line2Box.areaBottom), line2Box);
+
+    await extEval(`chrome.storage.sync.set({ highlightAll: false })`, true);
+    await sleep(400);
+    const noFieldBoxes = await pageEval(`(() => {
+      const overlay = document.getElementById('findall-overlay-host');
+      const root = overlay && overlay.shadowRoot;
+      return root ? root.querySelectorAll('.box.match').length : 0;
+    })()`);
+    check('turning highlight all off removes the field marks', noFieldBoxes === 0, noFieldBoxes);
+    await extEval(`chrome.storage.sync.set({ highlightAll: true })`, true);
 
     check('a soft hyphen is ignored when matching',
       !!(await resultFor('softhyphen-token')));
@@ -1777,6 +1865,7 @@ async function main() {
             smoothScroll: document.getElementById('smoothScroll')?.value,
             scrollOnType: document.getElementById('scrollOnType')?.checked,
             ignoreDiacritics: document.getElementById('ignoreDiacritics')?.checked,
+            trimWhitespace: document.getElementById('trimWhitespace')?.checked,
             centerRowVisible: (() => {
               const row = document.getElementById('centerContentRow');
               return !!row && getComputedStyle(row).display !== 'none';
@@ -1833,9 +1922,10 @@ async function main() {
       check('options page reflects hover scroll delay', optionsState.hoverScrollDelay === '0', optionsState);
       check('options page reflects scroll-on-type', optionsState.scrollOnType === true, optionsState);
       check('options page reflects diacritics setting', optionsState.ignoreDiacritics === true, optionsState);
+      check('options page reflects space trimming', optionsState.trimWhitespace === true, optionsState);
 
       // With no stored value the checkboxes must fall back to the defaults (on).
-      await extEval(`chrome.storage.sync.remove(['scrollOnType', 'ignoreDiacritics'])`, true);
+      await extEval(`chrome.storage.sync.remove(['scrollOnType', 'ignoreDiacritics', 'trimWhitespace'])`, true);
       try { await optionsCdp.send('Page.enable'); } catch (e) { /* ignore */ }
       await optionsCdp.send('Page.reload');
       await sleep(1200);
@@ -1843,17 +1933,21 @@ async function main() {
       for (let i = 0; i < 20; i++) {
         const r = await optionsCdp.send('Runtime.evaluate', {
           expression: `({ scroll: document.getElementById('scrollOnType')?.checked,
-            diacritics: document.getElementById('ignoreDiacritics')?.checked })`,
+            diacritics: document.getElementById('ignoreDiacritics')?.checked,
+            trim: document.getElementById('trimWhitespace')?.checked })`,
           returnByValue: true
         });
         defaultsChecked = r.result.value;
-        if (defaultsChecked && defaultsChecked.scroll === true && defaultsChecked.diacritics === true) break;
+        if (defaultsChecked && defaultsChecked.scroll === true &&
+            defaultsChecked.diacritics === true && defaultsChecked.trim === true) break;
         await sleep(150);
       }
       check('scroll-on-type is enabled by default',
         !!defaultsChecked && defaultsChecked.scroll === true, defaultsChecked);
       check('ignoring diacritics is enabled by default',
         !!defaultsChecked && defaultsChecked.diacritics === true, defaultsChecked);
+      check('trimming query spaces is enabled by default',
+        !!defaultsChecked && defaultsChecked.trim === true, defaultsChecked);
     }
 
     // --- console errors -------------------------------------------------

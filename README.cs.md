@@ -18,6 +18,10 @@ uživatelského rozhraní prohlížeče.
 - Prohledává i **hodnoty textových polí** (`input` a `textarea`) a **zobrazené volby
   selectů** (nativní hledání prohlížeče selecty neprohledává a Firefox ani pole) a při
   porovnávání ignoruje měkké spojovníky a znaky s nulovou šířkou.
+- Výskyty v polích se značí **stejnou žlutou barvou** jako na stránce (kreslí se přes
+  pole) a aktivní výskyt se v poli označí výběrem.
+- **Mezery na začátku a konci dotazu se ve výchozím stavu ignorují**, takže fráze
+  zkopírovaná s mezerami navíc se najde; přepíná to tlačítko ␣ v panelu.
 - Prohledává i **vnořené rámce (iframe) ze stejného webu** – výsledky z nich se slijí
   do jednoho seznamu a zvýrazní se přímo v rámci.
 - Výsledky zobrazí jako seznam s **číslem výskytu**, **textem před** a **textem za**
@@ -126,6 +130,8 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 - **Zobrazovat kontext**, **Zvýraznit všechny výskyty**.
 - **Ignorovat diakritiku** – výchozí stav je zapnuto: `parez` najde i `pařez`,
   `cesky` najde `česky`. Vypněte pro přesné hledání.
+- **Ignorovat mezery na začátku a konci dotazu** – výchozí stav je zapnuto; fráze
+  zkopírovaná s mezerami navíc se najde. Přepíná i tlačítko ␣ v panelu.
 - **Převzít Ctrl+F** – vypněte, pokud chcete používat nativní hledání prohlížeče
   (panel pak otevřete přes `Ctrl+Shift+F` nebo ikonu).
 - **Předvyplnit označený text**.
@@ -167,9 +173,9 @@ Nastavení se otevírá ikonou v panelu nebo z nabídky rozšíření.
 - Text ve skrytých prvcích (`display:none`, `visibility:hidden`, `hidden`, `inert`),
   skriptech a podobně se vynechává – stejně jako nativní hledání.
 - Výskyt uvnitř **textového pole** nelze obarvit přes `::highlight` (text pole není textový
-  uzel). Aktivace výsledku pole fokusne a výskyt v něm označí; označení má barvu aktivního
-  zvýraznění a Enter i šipky dál procházejí seznam, dokud do pole nezačnete psát. Select
-  lze jen fokusnout, text v něm označit nelze. Neprohledávají se hesla, skrytá pole ani
+  uzel), proto se přes pole kreslí žluté rámečky; aktivní výskyt se v poli označí výběrem
+  a Enter i šipky dál procházejí seznam, dokud do pole nezačnete psát. Select lze jen
+  fokusnout, text v něm označit nelze. Neprohledávají se hesla, skrytá pole ani
   placeholdery.
 - Fráze, která by přesahovala mezi dva samostatné bloky (např. mezi dva odstavce),
   se nenajde; uvnitř jednoho bloku (i přes inline elementy) ano.

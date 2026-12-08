@@ -3,6 +3,17 @@
 All notable changes to **Find All**. The version here is the extension version in
 `manifests/`; the same ZIP/XPI is what goes to the Chrome Web Store and AMO.
 
+## Unreleased
+
+### Added
+
+- Matches inside text fields are now marked with **yellow boxes drawn over the field**, so
+  every occurrence is visible, like the browser's own find; the active one is additionally
+  selected in the field.
+- **Ignore leading and trailing spaces in the query** (`trimWhitespace`, on by default):
+  a phrase pasted with extra spaces still finds its text. Spaces inside the phrase are
+  kept. There is a ␣ toggle in the panel and a checkbox in the settings.
+
 ## 1.0.7 – 2026-12-08
 
 ### Added

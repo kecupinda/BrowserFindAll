@@ -16,6 +16,10 @@ UI language automatically.
 - Searches the **values of text fields** (`input` and `textarea`) and the **displayed
   options of select boxes** as well (the browser's own find searches neither selects nor,
   in Firefox, fields), and ignores soft hyphens and zero-width characters when matching.
+- Matches inside fields are marked with the same **yellow highlight** as page matches
+  (drawn over the field), and the active one is selected in the field.
+- **Leading and trailing spaces in the query are ignored** by default, so a phrase pasted
+  with extra spaces still finds its text; the ␣ button in the panel toggles it.
 - Searches **same-origin iframes** too: their matches join the same result list and are
   highlighted inside the frame.
 - Lists the results with the **match number**, the **text before** and **after** it and
@@ -124,6 +128,8 @@ The settings open from the icon in the panel or from the extension menu.
 - **Show context**, **Highlight all matches**.
 - **Ignore diacritics** – on by default: `parez` also finds `pařez`, `cesky` finds
   `česky`. Turn it off for exact matching.
+- **Ignore leading and trailing spaces in the query** – on by default; a phrase pasted
+  with extra spaces still finds its text. The ␣ button in the panel toggles it too.
 - **Take over Ctrl+F** – disable it if you want the native browser search (then open the
   panel with `Ctrl+Shift+F` or the toolbar icon).
 - **Pre-fill selected text**.
@@ -163,11 +169,11 @@ The settings open from the icon in the panel or from the extension menu.
   the viewer's own find, which covers the whole file.
 - Text in hidden elements (`display:none`, `visibility:hidden`, the `hidden` attribute,
   `inert`), scripts and similar is skipped – just like the native search.
-- A match inside a **text field** cannot be painted with `::highlight` (field text is not
-  a text node). Activating a field result focuses it and selects the match, and the
-  selection is coloured like the active page highlight; Enter and the arrow keys keep
-  walking the list until you start typing. A select box can only be focused this way, not
-  text-selected. Password and hidden fields and placeholders are not searched.
+- A match inside a **text field** cannot use `::highlight` (field text is not a text
+  node), so yellow boxes are drawn over the field instead; the active match is selected
+  in the field, and Enter and the arrow keys keep walking the list until you start typing.
+  A select box can only be focused, not text-selected. Password and hidden fields and
+  placeholders are not searched.
 - A phrase spanning two separate blocks (e.g. two paragraphs) is not found; inside one
   block (even across inline elements) it is.
 - The side panel **overlays** the page (like a sidebar). If that bothers you, use the

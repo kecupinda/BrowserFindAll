@@ -33,6 +33,7 @@
     interceptCtrlF: true,
     openWithSelection: true,
     scrollOnType: true,
+    trimWhitespace: true,
     scrollOnHover: false,
     hoverScrollDelay: 160,
     showMinimap: false,
@@ -107,6 +108,11 @@
 
   let overlayHost = null;
   let overlayRoot = null;
+  let overlayFields = null;
+  let overlayTransient = null;
+  let fieldHighlightScheduled = false;
+  const fieldMirrors = new Map();
+  const fieldScrollDocs = new WeakSet();
   let pageSpacer = null;
 
   let isOpen = false;
@@ -447,11 +453,12 @@
     if (changed.ignoreDiacritics) indexDirty = true;
 
     if (changed.caseSensitive || changed.wholeWord || changed.regex ||
-        changed.ignoreDiacritics || changed.contextChars || changed.showContext ||
-        changed.maxMatches) {
+        changed.ignoreDiacritics || changed.trimWhitespace ||
+        changed.contextChars || changed.showContext || changed.maxMatches) {
       runSearch(currentQuery(), { keepActive: true, keepScroll: true });
     } else if (changed.highlightAll) {
       refreshAllHighlight();
+      scheduleFieldHighlights();
     }
   }
 
@@ -614,6 +621,18 @@
       const diff = (offsets.get(a) || 0) - (offsets.get(b) || 0);
       return diff !== 0 ? diff : docs.indexOf(a) - docs.indexOf(b);
     });
+
+    // Highlights inside a frame must follow that frame's own scrolling; its
+    // scroll events do not reach the top window.
+    for (const doc of ordered) {
+      if (doc === document || fieldScrollDocs.has(doc)) continue;
+      try {
+        doc.addEventListener('scroll', () => scheduleFieldHighlights(), true);
+        fieldScrollDocs.add(doc);
+      } catch (e) {
+        // Ignore.
+      }
+    }
 
     for (const doc of ordered) {
       try {
@@ -802,7 +821,11 @@
 
     let regex;
     try {
-      let pattern = settings.ignoreDiacritics ? stripDiacritics(query) : query;
+      // Optional: ignore spaces the user pasted around the phrase. Spaces
+      // inside the phrase are always kept.
+      let searchText = query;
+      if (settings.trimWhitespace) searchText = searchText.trim();
+      let pattern = settings.ignoreDiacritics ? stripDiacritics(searchText) : searchText;
       pattern = pattern.replace(INVISIBLE_CHARS_RE, '');
       regex = compileQuery(pattern);
     } catch (e) {
@@ -952,6 +975,7 @@
     els.spacer.style.height = (results.length * ROW_HEIGHT) + 'px';
     renderRows();
     refreshAllHighlight();
+    scheduleFieldHighlights();
     refreshActiveHighlight();
     hoveredIndex = -1;
     refreshHoverHighlight();
@@ -1319,10 +1343,15 @@
     panelParent().appendChild(overlayHost);
     overlayRoot = overlayHost.attachShadow({ mode: 'open' });
     addSheet(overlayRoot, OVERLAY_CSS);
+    // Two layers: field highlights survive hover/flash redraws, the transient
+    // layer holds the hover boxes and rings.
+    overlayFields = document.createElement('div');
+    overlayTransient = document.createElement('div');
+    overlayRoot.append(overlayFields, overlayTransient);
   }
 
   function clearOverlay() {
-    if (overlayRoot) overlayRoot.replaceChildren();
+    if (overlayTransient) overlayTransient.replaceChildren();
   }
 
   function addRangeBoxes(range, className) {
@@ -1348,7 +1377,205 @@
       box.style.top = mapped.top + 'px';
       box.style.width = mapped.width + 'px';
       box.style.height = mapped.height + 'px';
-      overlayRoot.appendChild(box);
+      (overlayTransient || overlayRoot).appendChild(box);
+    }
+  }
+
+  function fieldMirror(doc) {
+    let entry = fieldMirrors.get(doc);
+    if (entry && entry.mirror.isConnected) return entry.mirror;
+    const root = doc.body || doc.documentElement;
+    if (!root) return null;
+
+    // The mirror lives in a shadow root so page CSS cannot distort the text
+    // metrics used to place the highlight boxes.
+    const hostEl = doc.createElement('div');
+    hostEl.setAttribute('data-findall-mirror', '');
+    hostEl.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden;' +
+      'pointer-events:none;margin:0;border:0;padding:0;';
+    root.appendChild(hostEl);
+    const shadow = hostEl.attachShadow({ mode: 'open' });
+    const style = doc.createElement('style');
+    style.textContent = '.mirror{margin:0;border:0;padding:0;box-sizing:content-box;' +
+      'overflow:visible;position:static;}';
+    const mirror = doc.createElement('div');
+    mirror.className = 'mirror';
+    shadow.append(style, mirror);
+    fieldMirrors.set(doc, { host: hostEl, mirror });
+    return mirror;
+  }
+
+  function removeFieldMirrors() {
+    for (const entry of fieldMirrors.values()) {
+      try { entry.host.remove(); } catch (e) { /* ignore */ }
+    }
+    fieldMirrors.clear();
+  }
+
+  function scheduleFieldHighlights() {
+    if (fieldHighlightScheduled) return;
+    // A microtask coalesces the calls made in one task (search + layout) and,
+    // unlike a timer, is not throttled in background tabs or headless runs.
+    fieldHighlightScheduled = true;
+    Promise.resolve().then(() => {
+      fieldHighlightScheduled = false;
+      refreshFieldHighlights();
+    });
+  }
+
+  function refreshFieldHighlights() {
+    if (!isOpen || !settings.highlightAll || !results.length) {
+      if (overlayFields) overlayFields.replaceChildren();
+      return;
+    }
+    let hasControls = false;
+    for (const result of results) {
+      if (result.control && result.control.tagName !== 'SELECT') {
+        hasControls = true;
+        break;
+      }
+    }
+    if (!hasControls) {
+      if (overlayFields) overlayFields.replaceChildren();
+      return;
+    }
+    ensureOverlay();
+    if (!overlayFields) return;
+    overlayFields.replaceChildren();
+
+    const groups = new Map();
+    for (const result of results) {
+      const control = result.control;
+      // A select's option text cannot be measured as a line of text.
+      if (!control || control.tagName === 'SELECT') continue;
+      let list = groups.get(control);
+      if (!list) {
+        list = [];
+        groups.set(control, list);
+      }
+      list.push(result);
+    }
+    for (const [control, list] of groups) {
+      try { renderControlHighlights(control, list); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function renderControlHighlights(control, list) {
+    if (!control.isConnected || !control.value) return;
+    const doc = control.ownerDocument || document;
+    const win = doc.defaultView;
+    if (!win) return;
+
+    let style;
+    try { style = win.getComputedStyle(control); } catch (e) { return; }
+    if (!style || style.display === 'none' || style.visibility === 'hidden') return;
+
+    const rect = control.getBoundingClientRect();
+    if (!rect || rect.width < 2 || rect.height < 2) return;
+    if (rect.bottom < 0 || rect.top > win.innerHeight ||
+        rect.right < 0 || rect.left > win.innerWidth) return;
+
+    const mirror = fieldMirror(doc);
+    if (!mirror) return;
+
+    const num = (value) => parseFloat(value) || 0;
+    const borderLeft = num(style.borderLeftWidth);
+    const borderTop = num(style.borderTopWidth);
+    const borderRight = num(style.borderRightWidth);
+    const borderBottom = num(style.borderBottomWidth);
+    const padLeft = num(style.paddingLeft);
+    const padTop = num(style.paddingTop);
+    const padRight = num(style.paddingRight);
+    const padBottom = num(style.paddingBottom);
+    const contentWidth = Math.max(0, control.clientWidth - padLeft - padRight);
+    const contentHeight = Math.max(0, control.clientHeight - padTop - padBottom);
+    if (contentWidth < 1 || contentHeight < 1) return;
+
+    const textarea = control.tagName === 'TEXTAREA';
+    const set = (prop, value) => {
+      try { if (value !== undefined && value !== null && value !== '') mirror.style[prop] = value; } catch (e) {}
+    };
+    set('fontFamily', style.fontFamily);
+    set('fontSize', style.fontSize);
+    set('fontWeight', style.fontWeight);
+    set('fontStyle', style.fontStyle);
+    set('fontVariant', style.fontVariant);
+    set('lineHeight', style.lineHeight);
+    set('letterSpacing', style.letterSpacing);
+    set('wordSpacing', style.wordSpacing);
+    set('textTransform', style.textTransform);
+    set('direction', style.direction);
+    set('textAlign', style.textAlign);
+    set('textIndent', style.textIndent);
+    set('tabSize', style.tabSize);
+    if (textarea) {
+      set('whiteSpace', style.whiteSpace || 'pre-wrap');
+      set('overflowWrap', style.overflowWrap);
+      set('wordBreak', style.wordBreak);
+    } else {
+      set('whiteSpace', 'pre');
+    }
+    mirror.style.width = contentWidth + 'px';
+
+    const value = String(control.value);
+    const sorted = list.slice().sort((a, b) => a.valueStart - b.valueStart);
+    const spans = [];
+    mirror.textContent = '';
+    let cursor = 0;
+    for (const item of sorted) {
+      const start = Math.max(cursor, Math.min(item.valueStart, value.length));
+      const end = Math.max(start, Math.min(item.valueEnd, value.length));
+      if (start > cursor) mirror.appendChild(doc.createTextNode(value.slice(cursor, start)));
+      const span = doc.createElement('span');
+      span.textContent = value.slice(start, end) || '\u200b';
+      mirror.appendChild(span);
+      spans.push(span);
+      cursor = end;
+    }
+
+    const mirrorRect = mirror.getBoundingClientRect();
+    const contentLeft = rect.left + borderLeft + padLeft - (control.scrollLeft || 0);
+    const contentTop = rect.top + borderTop + padTop - (control.scrollTop || 0);
+    const clipLeft = rect.left + borderLeft;
+    const clipTop = rect.top + borderTop;
+    const clipRight = rect.right - borderRight;
+    const clipBottom = rect.bottom - borderBottom;
+
+    for (const span of spans) {
+      let rects;
+      try { rects = span.getClientRects(); } catch (e) { continue; }
+      for (const r of rects) {
+        if (r.width < 0.5 || r.height < 0.5) continue;
+        let left = contentLeft + (r.left - mirrorRect.left);
+        let top = textarea
+          ? contentTop + (r.top - mirrorRect.top)
+          : contentTop + Math.max(0, (contentHeight - r.height) / 2);
+        let width = r.width;
+        let height = textarea ? r.height : Math.min(r.height, contentHeight);
+        if (height < 1) continue;
+
+        const cl = Math.max(left, clipLeft);
+        const ct = Math.max(top, clipTop);
+        const cr = Math.min(left + width, clipRight);
+        const cb = Math.min(top + height, clipBottom);
+        if (cr - cl < 1 || cb - ct < 1) continue;
+
+        const mapped = topRect(doc, {
+          left: cl, top: ct, width: cr - cl, height: cb - ct, right: cr, bottom: cb
+        });
+        if (!mapped) continue;
+        if (mapped.top + mapped.height < 0 || mapped.top > window.innerHeight ||
+            mapped.left + mapped.width < 0 || mapped.left > window.innerWidth) {
+          continue;
+        }
+        const box = document.createElement('div');
+        box.className = 'box match';
+        box.style.left = mapped.left + 'px';
+        box.style.top = mapped.top + 'px';
+        box.style.width = mapped.width + 'px';
+        box.style.height = mapped.height + 'px';
+        if (overlayFields) overlayFields.appendChild(box);
+      }
     }
   }
 
@@ -1376,7 +1603,7 @@
           ring.style.top = (rect.top - 2) + 'px';
           ring.style.width = (rect.width + 4) + 'px';
           ring.style.height = (rect.height + 4) + 'px';
-          overlayRoot.appendChild(ring);
+          (overlayTransient || overlayRoot).appendChild(ring);
         }
       }
     } catch (e) {
@@ -1537,7 +1764,7 @@
     } catch (e) {
       try { el.scrollIntoView(); } catch (e2) { /* ignore */ }
     }
-
+    scheduleFieldHighlights();
     const rect = controlBox(result);
     if (!rect) return;
     const vp = visibleViewport();
@@ -2377,10 +2604,12 @@
 
         if (key === 'highlightAll') {
           refreshAllHighlight();
+          scheduleFieldHighlights();
           return;
         }
         if (key === 'caseSensitive' || key === 'wholeWord' || key === 'regex' ||
-            key === 'showContext' || key === 'contextChars' || key === 'maxMatches') {
+            key === 'showContext' || key === 'contextChars' || key === 'maxMatches' ||
+            key === 'trimWhitespace') {
           const text = currentQuery();
           if (text && text.trim()) {
             runSearch(text, { keepActive: true, keepScroll: true });
@@ -2862,6 +3091,9 @@
     removePageSpacer();
     stopMutationObserver();
     clearOverlay();
+    if (overlayFields) overlayFields.replaceChildren();
+    fieldHighlightScheduled = false;
+    removeFieldMirrors();
     clearPageHighlights();
     // The index and the result ranges keep whole documents alive; drop them so
     // long-lived tabs do not grow while the panel is closed.
@@ -2947,6 +3179,9 @@
   function isOurNode(node) {
     if (!node) return false;
     if (node === host || node === overlayHost || node === pageSpacer) return true;
+    if (node.nodeType === 1 && node.hasAttribute && node.hasAttribute('data-findall-mirror')) {
+      return true;
+    }
     if (host && node.nodeType === 1 && host.contains(node)) return true;
     if (overlayHost && node.nodeType === 1 && overlayHost.contains(node)) return true;
     return false;
@@ -3123,6 +3358,7 @@
   function handlePageScroll(event) {
     if (!isOpen) return;
     scheduleMinimapViewport();
+    scheduleFieldHighlights();
     const target = event.target;
     if (target === host || (host && host.contains && host.contains(target))) return;
     if (hoveredIndex < 0) return;
@@ -3170,6 +3406,7 @@
     if (!isOpen) return;
     applyLayout();
     renderRows();
+    scheduleFieldHighlights();
     if (hoveredIndex >= 0) drawHover(hoveredIndex);
   }
 
@@ -3957,6 +4194,12 @@
       outline: 1px solid rgba(110, 168, 254, 0.9);
     }
 
+    .box.match {
+      background: rgba(255, 208, 0, 0.38);
+      border-radius: 2px;
+      box-shadow: inset 0 -1px 0 rgba(190, 145, 0, 0.55);
+    }
+
     .box.flash {
       background: rgba(255, 150, 50, 0.18);
       outline: 2px solid rgba(255, 150, 50, 0.95);
@@ -4048,6 +4291,9 @@
           <button type="button" class="tg" data-setting="regex"
             title="Regulární výraz" aria-pressed="false"
             data-i18n-title="regexTitle">.*</button>
+          <button type="button" class="tg" data-setting="trimWhitespace"
+            title="Ignorovat mezery na začátku a konci dotazu" aria-pressed="true"
+            data-i18n-title="trimTitle" data-i18n-aria-label="trimTitle">␣</button>
           <span class="sep" aria-hidden="true"></span>
           <button type="button" class="tg" data-setting="showContext"
             title="Zobrazit text před a za výskytem" aria-pressed="true"

@@ -72,6 +72,8 @@
   "showContextDesc": { "message": "Ve výsledcích ukazovat text před a za hledanou frází." },
   "ignoreDiacriticsTitle": { "message": "Ignorovat diakritiku" },
   "ignoreDiacriticsDesc": { "message": "Hledání nerozlišuje háčky a čárky, takže dotaz „parez“ najde i „pařez“. Vypněte, pokud chcete rozlišovat přesně." },
+  "trimTitle": { "message": "Ignorovat mezery na začátku a konci dotazu" },
+  "trimDesc": { "message": "Fráze zkopírovaná s mezerami navíc se i tak najde. Mezery uvnitř fráze zůstávají." },
   "highlightAllTitle": { "message": "Zvýraznit všechny výskyty" },
   "highlightAllDesc": { "message": "Všechny nalezené fráze na stránce budou zvýrazněné žlutě." },
   "showMinimapTitle": { "message": "Zobrazit mapu dokumentu" },

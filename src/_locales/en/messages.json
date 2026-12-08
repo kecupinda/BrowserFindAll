@@ -72,6 +72,8 @@
   "showContextDesc": { "message": "Show text before and after the match in the results." },
   "ignoreDiacriticsTitle": { "message": "Ignore diacritics" },
   "ignoreDiacriticsDesc": { "message": "Search treats accented and plain letters alike, so “parez” also finds “pařez”. Turn it off to match exactly." },
+  "trimTitle": { "message": "Ignore leading and trailing spaces in the query" },
+  "trimDesc": { "message": "A phrase pasted with extra spaces is still found. Spaces inside the phrase are kept." },
   "highlightAllTitle": { "message": "Highlight all matches" },
   "highlightAllDesc": { "message": "All matches on the page will be highlighted in yellow." },
   "showMinimapTitle": { "message": "Show document map" },
